@@ -984,7 +984,7 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], slotFire: [], hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
       speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
@@ -1654,6 +1654,7 @@
     while (S.fireAcc >= 1 && guard++ < 60) {
       S.fireAcc -= 1;
       const k = S.shooterIdx++ % n, [dx, dy] = slot(k);
+      S.slotFire[k] = S.t;
       const x = S.hx + dx, y = PLAYER_Y + dy - (k === 0 ? 50 : 22);
       if (w === 'triple') { [-110, 0, 110].forEach(vx => S.shots.push({ k: 'arrow', x, y, vx, vy: -ARROW_SPEED, dmg: per * 0.75 })); }
       else if (w === 'fire') S.shots.push({ k: 'pot', x, y, vx: 0, vy: -560, dmg: per * 5 * 0.9, spin: 0 });
@@ -2357,13 +2358,22 @@
     const n = shooterCount();
     for (let k = n - 1; k >= 1; k--) {
       const [dx, dy] = slot(k);
-      const f = ((S.t * 7 + k * 0.7) | 0) % 2;
-      drawSpr(SPRITES.ally[f], S.hx + dx, PLAYER_Y + dy);
+      const f = ((S.t * 7 + k * 0.7) | 0) % 2, since = S.t - (S.slotFire[k] || -9), recoil = since < 0.09 ? 1.6 * (1 - since / 0.09) : 0;
+      drawSpr(SPRITES.ally[f], S.hx + dx, PLAYER_Y + dy + recoil);
+      if (since < 0.07) { // bow flash at the moment of release
+        const d = depth(PLAYER_Y + dy), fx = px(S.hx + dx + 6, PLAYER_Y + dy), fy = PLAYER_Y + dy - 22 * d;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.gold, fx, fy, 22 * (1 - since / 0.07) + 6, 0.8); ctx.restore();
+      }
     }
     for (const r of S.runners) drawSpr(SPRITES.ally[(r.f | 0) % 2], r.x, r.y, 0.9);
     // hero glow + sprite
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.blue, px(S.hx, PLAYER_Y), PLAYER_Y - 28, 120, 0.4); ctx.restore();
-    drawSpr(SPRITES.hero[((S.t * 5) | 0) % 2], S.hx, PLAYER_Y + 2);
+    const hs = S.t - (S.slotFire[0] || -9);
+    drawSpr(SPRITES.hero[((S.t * 5) | 0) % 2], S.hx, PLAYER_Y + 2 + (hs < 0.1 ? 2 * (1 - hs / 0.1) : 0));
+    { // a gleam travelling up the hero's sword every couple of seconds
+      const g = (S.t * 0.55) % 1, sx = px(S.hx + 7 * 2.8 * 0.98, PLAYER_Y), sy = PLAYER_Y + 2 - (9 + g * 18) * 2.8 * depth(PLAYER_Y);
+      if (g < 0.6) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.white, sx, sy, 16, 0.9 * Math.sin(g / 0.6 * Math.PI)); ctx.restore(); }
+    }
     // army banner
     const bx = px(S.hx, PLAYER_Y), by = PLAYER_Y - 96;
     const label = String(Math.max(0, S.army));
