@@ -199,7 +199,8 @@
   // ════════════════════════════════════════════════════════════════════
   //  Constants
   // ════════════════════════════════════════════════════════════════════
-  const W = 400, H = 720, SCALE = 2, RES = 4;
+  const W = 400, H = 720, RES = 5;
+  const SCALE = Math.max(2, Math.min(2.5, window.devicePixelRatio || 2)); // sharper on phones without overloading them
   const PLAYER_Y = 630, BARRIER_Y = 452, LINE_Y = PLAYER_Y - 18;
   const LANE_L = [6, 98], LANE_R = [302, 394], MID = [110, 290];
   const COLS = 3, COL_W = (MID[1] - MID[0]) / 3, ROW_GAP = 52, FRONT_Y = 120, FOE_K = 4, BOSS_K = 2.1;
@@ -216,6 +217,7 @@
 
   const cv = document.getElementById('c');
   const ctx = cv.getContext('2d');
+  cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
   ctx.scale(SCALE, SCALE);
   const $ = id => document.getElementById(id);
 
@@ -346,6 +348,16 @@
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.drawImage(t, Math.cos(a) * d, Math.sin(a) * d); }
     g.drawImage(spr, 0, 0);
     c.lw = spr.lw; c.lh = spr.lh; c.oy = spr.oy; return c;
+  }
+
+  // Thin moonlit edge along the upper-right of a sprite (light comes from the moon).
+  function rimLit(spr, color) {
+    const m = document.createElement('canvas'); m.width = spr.width; m.height = spr.height;
+    const mg = m.getContext('2d'), d = Math.max(2, RES * 0.45);
+    mg.drawImage(spr, 0, 0); mg.globalCompositeOperation = 'source-in'; mg.fillStyle = color; mg.fillRect(0, 0, m.width, m.height);
+    mg.globalCompositeOperation = 'destination-out'; mg.drawImage(spr, -d, d);
+    const g = spr.getContext('2d'); g.save(); g.globalCompositeOperation = 'source-atop'; g.drawImage(m, 0, 0); g.restore();
+    return spr;
   }
 
   // A soldier, drawn in logical units with feet at (0,0). facing 1 = back to the viewer (allies), -1 = toward the viewer (foes).
@@ -602,15 +614,15 @@
   const SPRITES = {};
   function bakeKind(name, o, k) {
     const w = 32 * k, h = 40 * k;
-    SPRITES[name] = [0, 1].map(f => outlined(bake(w, h, g => (o.skel ? skeleton : figure)(g, Object.assign({ scale: k }, o), f)), 'rgba(12,4,8,0.92)', 0.5 * Math.max(1, k * 0.6)));
+    SPRITES[name] = [0, 1].map(f => rimLit(outlined(bake(w, h, g => (o.skel ? skeleton : figure)(g, Object.assign({ scale: k }, o), f)), 'rgba(12,4,8,0.92)', 0.5 * Math.max(1, k * 0.6)), o.facing > 0 ? 'rgba(255,210,150,0.5)' : 'rgba(190,210,255,0.55)'));
     SPRITES[name].white = whiteOf(SPRITES[name][0]);
     SPRITES[name].ice = whiteOf(SPRITES[name][0], 'rgba(150,215,255,0.62)');
   }
   // Horde factions: each level is led by one, later levels mix in a second.
   const FACTIONS = {
     legion: { name: 'Skeleton Legion', hp: 1, spd: 1, look: {} },
-    ghoul: { name: 'Ghoul Swarm', hp: 0.7, spd: 1.35, look: { bone: '#7fae5a', boneDark: '#3e5a2c', boneHi: '#cfeaa8', eyes: '#ff5a2a', rags: '#6a2a1e', cloth: '#4a2016', helm: false, shield: false, weapon: 'none', armor: false, greaves: false, glowChest: 'rgba(255,90,40,0.45)' } },
-    knight: { name: 'Death Knights', hp: 1.6, spd: 0.8, look: { plate: true, helm: false, greatHelm: true, hood: null, eyes: '#ff3a3a', metal: '#3a3d48', armor: true, greaves: true, shieldColor: '#3a060c', shieldLight: '#a01828', shieldEmblem: 'skull', pennant: '#a01828', cloth: '#1a1b22', bone: '#cfc8b4', boneDark: '#7d7666' } },
+    ghoul: { name: 'Ghoul Swarm', hp: 0.7, spd: 1.2, look: { bone: '#7fae5a', boneDark: '#3e5a2c', boneHi: '#cfeaa8', eyes: '#ff5a2a', rags: '#6a2a1e', cloth: '#4a2016', helm: false, shield: false, weapon: 'none', armor: false, greaves: false, glowChest: 'rgba(255,90,40,0.45)' } },
+    knight: { name: 'Death Knights', hp: 1.3, spd: 0.8, look: { plate: true, helm: false, greatHelm: true, hood: null, eyes: '#ff3a3a', metal: '#3a3d48', armor: true, greaves: true, shieldColor: '#3a060c', shieldLight: '#a01828', shieldEmblem: 'skull', pennant: '#a01828', cloth: '#1a1b22', bone: '#cfc8b4', boneDark: '#7d7666' } },
     wraith: { name: 'Wraith Host', hp: 0.9, spd: 1.1, look: { wraith: true, hood: '#3a2266', eyes: '#e2c8ff', helm: false, greaves: false, cloth: null, shield: false, armor: false, bone: '#dcd6f0', boneDark: '#8a82a8', boneHi: '#ffffff', glowChest: 'rgba(190,150,255,0.7)' } },
   };
   const FACTION_ORDER = ['legion', 'ghoul', 'knight', 'wraith'];
@@ -760,6 +772,28 @@
       const gl2 = fg.createLinearGradient(a, 0, a - sh, 0); gl2.addColorStop(0, 'rgba(0,0,0,0.5)'); gl2.addColorStop(1, 'rgba(0,0,0,0)');
       fg.fillStyle = gl2; fg.fillRect(a - sh, 0, sh, H);
     });
+    // scattered bones and skulls, and puddles that catch the moon
+    for (let i = 0; i < 26; i++) {
+      const x = rnd(MID[0] + 8, MID[1] - 8), y = rnd(40, H - 60), a = rnd(0, Math.PI);
+      fg.save(); fg.translate(x, y); fg.rotate(a);
+      fg.fillStyle = 'rgba(0,0,0,0.25)'; fg.fillRect(-4, 1, 9, 2);
+      fg.fillStyle = '#b9b09a'; fg.fillRect(-4, -1, 8, 1.8);
+      fg.beginPath(); fg.arc(-4, 0, 1.4, 0, TAU); fg.arc(4, 0, 1.4, 0, TAU); fg.fill();
+      fg.restore();
+      if (i % 4 === 0) {
+        const sx = rnd(MID[0] + 10, MID[1] - 10), sy = rnd(60, H - 80);
+        fg.fillStyle = 'rgba(0,0,0,0.3)'; ell(fg, sx + 1, sy + 3, 4, 1.6); fg.fill();
+        fg.fillStyle = '#cfc6ae'; ell(fg, sx, sy, 3.4, 3); fg.fill();
+        fg.fillStyle = '#1a1410'; ell(fg, sx - 1.2, sy, 0.8, 0.9); fg.fill(); ell(fg, sx + 1.2, sy, 0.8, 0.9); fg.fill();
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = rnd(MID[0] + 20, MID[1] - 20), y = rnd(120, H - 40), rx = rnd(10, 22), ry = rnd(4, 7);
+      const pg = fg.createRadialGradient(x - rx * 0.3, y - ry * 0.4, 1, x, y, rx);
+      pg.addColorStop(0, 'rgba(200,215,255,0.32)'); pg.addColorStop(0.5, 'rgba(60,70,110,0.35)'); pg.addColorStop(1, 'rgba(20,22,40,0.25)');
+      fg.fillStyle = pg; ell(fg, x, y, rx, ry); fg.fill();
+      fg.strokeStyle = 'rgba(0,0,0,0.35)'; fg.lineWidth = 0.8; ell(fg, x, y, rx, ry); fg.stroke();
+    }
     // grit
     for (let i = 0; i < 1600; i++) {
       fg.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,230,200'},${rnd(0, 0.12)})`;
@@ -832,11 +866,11 @@
   // ════════════════════════════════════════════════════════════════════
   const KINDS = {
     grunt: { hp: 1, r: 6, contact: 1, coin: 1 },
-    shield: { hp: 4, r: 7, contact: 2, coin: 2 },
+    shield: { hp: 2.5, r: 7, contact: 2, coin: 2 },
     archer: { hp: 1.2, r: 6, contact: 1, coin: 2 },
     brute: { hp: 18, r: 12, contact: 6, coin: 10 },
     bomber: { hp: 2, r: 6, contact: 4, coin: 3 },
-    giant: { hp: 70, r: 13, contact: 12, coin: 25 },
+    giant: { hp: 45, r: 13, contact: 12, coin: 25 },
   };
   const UNIT_WORTH = 3; // each on-screen raider stands for a squad of three
   const tAdd = v => ({ kind: 'add', v });
@@ -879,7 +913,7 @@
 
   function newLevel(L) {
     // A continuous mass of skeletons fills the road from the front line back to the Bone King.
-    const u = 22 * L;
+    const u = 8 + 5 * L; // gentle climb: tougher each level without becoming a slog
     const enemies = [];
     const fac = FACTION_ORDER[(L - 1) % 4], fac2 = FACTION_ORDER[L % 4], mix = L >= 3 ? 0.3 : 0;
     const pick = () => Math.random() < mix ? fac2 : fac;
@@ -904,7 +938,7 @@
         let kind = 'grunt';
         const q = Math.random();
         if (L >= 4 && r >= 3 && r < 7 && q < 0.08) kind = 'bomber';
-        else if (L >= 2 && r < 3 && q < 0.6) kind = 'shield';
+        else if (L >= 2 && r < 2 && q < 0.4) kind = 'shield';
         else if (L >= 2 && r >= 3 && q < Math.min(0.12, 0.03 + 0.015 * L)) kind = 'archer';
         else if (q < 0.06 && L >= 2) kind = 'shield';
         enemies.push(spawnEnemy(kind, x, y, u, { k: GUARD_K, hpMul: 0.45, fac: pick() }));
@@ -923,7 +957,7 @@
       enemies.push(spawnEnemy(kind, x, y, u, { k: GUARD_K, hpMul: 0.45, guard: true, fac }));
       i++;
     }
-    const bossHp = Math.round(1600 * Math.pow(L, 1.35));
+    const bossHp = Math.round(850 * Math.pow(L, 1.1));
     const [lp, rp] = vaultPlan(L);
     const big = L % 2 === 1;
     const startArmy = 1 + 3 * save.up.squad;
@@ -935,9 +969,9 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
-      speed: 13 + 1.0 * L,
+      speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
       shake: 0, flashSky: 0, lightning: null, nextThunder: rnd(5, 10),
       embers: Array.from({ length: 40 }, () => ({ x: rnd(0, W), y: rnd(0, H), v: rnd(10, 30), ph: rnd(0, 10) })),
@@ -979,6 +1013,26 @@
   // ════════════════════════════════════════════════════════════════════
   //  Effects helpers
   // ════════════════════════════════════════════════════════════════════
+  // A bright impact: a white star flash plus a few streaking sparks.
+  function spark(x, y) {
+    S.hits.push({ x, y, life: 0.12 });
+    if (S.hits.length > 60) S.hits.shift();
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + rnd(-1.2, 1.2), v = rnd(90, 200);
+      S.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.22, max: 0.22, color: '#fff3c0', size: 1.6, streak: true });
+    }
+  }
+  // Bones and a skull fly apart when a skeleton is destroyed.
+  function shatter(e) {
+    const k = e.k || 1, n = e.kind === 'giant' ? 14 : e.kind === 'brute' ? 9 : 5;
+    const col = e.fac === 'ghoul' ? '#93b46e' : e.fac === 'wraith' ? '#ddd6f2' : '#e9e1c9';
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + rnd(-1.4, 1.4), v = rnd(80, 190);
+      S.debris.push({ x: e.x, y: e.y - 10 * k, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, rot: rnd(0, 6), vr: rnd(-14, 14), life: rnd(0.7, 1.1), len: rnd(3, 5) * Math.min(2, k * 0.8), col, skull: i === 0 });
+    }
+    if (S.debris.length > 220) S.debris.splice(0, S.debris.length - 220);
+  }
+
   function burst(x, y, color, n = 6, spd = 120, life = 0.6, size = 2.5) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, v = spd * rnd(0.3, 1.1);
@@ -1008,10 +1062,15 @@
     }
   }
 
-  function damageEnemy(e, d) {
+  function damageEnemy(e, d, hx) {
     if (e.dead) return;
     if (e.frozen > 0) d *= 1.5;
-    e.hp -= d; e.flash = 0.07;
+    if (hx !== undefined && Math.random() < 0.05) { d *= 2; floatText(e.x + rnd(-6, 6), e.y - 34 * (e.k || 1) * 0.6, 'CRIT!', '#ffd23f', 14); }
+    e.hp -= d; e.flash = 0.09; e.hitT = 1.4;
+    if (hx !== undefined) {
+      e.kb = Math.min(6, (e.kb || 0) + (e.kind === 'giant' ? 0.6 : 2.6));
+      spark(hx, e.y - 12 * (e.k || 1) * 0.8);
+    }
     if (e.kind === 'giant' || e.kind === 'brute') e.dmgAcc = (e.dmgAcc || 0) + d;
     if (e.hp <= 0) killEnemy(e);
   }
@@ -1092,7 +1151,8 @@
     e.dead = true;
     const k = KINDS[e.kind];
     S.kills++; S.coins += k.coin * e.worth; S.meteorCharge = Math.min(S.meteorNeed, S.meteorCharge + (e.kind === 'giant' ? 15 : e.kind === 'brute' ? 6 : 2));
-    burst(e.x, e.y - 8, '#e9e1c9', e.kind === 'giant' ? 40 : e.kind === 'brute' ? 18 : 8, 120, 0.6, 3);
+    shatter(e);
+    burst(e.x, e.y - 8, '#e9e1c9', e.kind === 'giant' ? 30 : e.kind === 'brute' ? 12 : 4, 120, 0.5, 2.5);
     burst(e.x, e.y - 14, '#7dffa8', e.kind === 'giant' ? 16 : 4, 60, 0.7, 2);
     if (e.kind === 'giant') { boom(e.x, e.y - 30, 60); sfx.boom(); S.shake = 12; floatText(e.x, e.y - 90, 'COLOSSUS FELLED', '#7dffa8', 20); }
     S.corpses.push({ kind: e.kind, spr: e.spr, k: e.k, x: e.x, y: e.y, life: 0.6, dir: Math.random() < 0.5 ? -1 : 1 });
@@ -1329,6 +1389,8 @@
     for (const e of S.enemies) {
       if (e.dead) continue;
       e.flash = Math.max(0, e.flash - dt);
+      if (e.kb) e.kb = Math.max(0, e.kb - dt * 30);
+      if (e.hitT) e.hitT -= dt;
       if (e.dmgAcc) {
         e.numT = (e.numT || 0) - dt;
         if (e.numT <= 0) { e.numT = 0.3; floatText(e.x + rnd(-14, 14), e.y - (e.kind === 'giant' ? 120 : 80) * depth(e.y), String(Math.round(e.dmgAcc)), '#ffe08a', 13); e.dmgAcc = 0; }
@@ -1368,7 +1430,7 @@
       if (a.y >= PLAYER_Y - 4) {
         S.foeArrows.splice(i, 1);
         if (live && Math.abs(a.x - S.hx) < half + 4) {
-          const d = 1 + Math.floor(S.L / 3);
+          const d = 1;
           S.army -= d; burst(a.x, a.y, '#9fd4ff', 6, 90); sfx.hurt(); floatText(a.x, a.y - 26, '-' + d, '#ff8a7a', 14);
         } else burst(a.x, a.y, '#6b5a50', 3, 40, 0.3);
       }
@@ -1520,7 +1582,7 @@
   }
 
   // Firepower grows more slowly than head count, so huge squads still have real fights.
-  const firepower = army => Math.pow(Math.max(1, army), 0.65);
+  const firepower = army => Math.pow(Math.max(1, army), 0.7);
 
   function fireWeapons(dt) {
     const n = shooterCount();
@@ -1540,7 +1602,10 @@
       const RATE = { fire: 0.2, ballista: 0.33, triple: 0.6, crossbow: 1.9, garlic: 0.22 };
       S.fireAcc += dt * BASE_RATE * rateMult * (RATE[w] || 1) * n;
     }
+    S.lockT = (S.lockT || 0) - dt;
+    if (S.lockT <= 0 || !S.lock || S.lock.dead || (S.lock.isBoss && !S.boss.alive)) { S.lock = pickLock(); S.lockT = 0.25; }
     let guard = 0;
+    const firstShot = S.shots.length;
     while (S.fireAcc >= 1 && guard++ < 60) {
       S.fireAcc -= 1;
       const k = S.shooterIdx++ % n, [dx, dy] = slot(k);
@@ -1554,6 +1619,33 @@
       else S.shots.push({ k: 'arrow', x, y, vx: 0, vy: -ARROW_SPEED, dmg: per });
       sfx.shot();
     }
+    // curve the new volley into the locked target and the soldiers packed around it
+    if (S.lock) {
+      const near = S.lock.isBoss ? [] : buckets.flat().filter(e => !e.dead && Math.abs(e.x - S.lock.x) < 34 && Math.abs(e.y - S.lock.y) < 40);
+      for (let i = firstShot; i < S.shots.length; i++) {
+        const sh = S.shots[i];
+        if (sh.k === 'bolt' || w === 'triple') continue;
+        aimAt(sh, near.length && Math.random() < 0.45 ? near[(Math.random() * near.length) | 0] : S.lock, 3);
+      }
+    }
+  }
+
+  function pickLock() {
+    if (laneUnderHero()) return null; // aiming at a crypt seal: shoot straight
+    let best = null, bs = -1e9;
+    for (const e of S.enemies) {
+      if (e.dead || e.flee || e.y < TARGET_Y + 4 || e.y > PLAYER_Y - 30) continue;
+      const dx = Math.abs(e.x - S.hx); if (dx > 150) continue;
+      const score = e.y - dx * 1.4 + (e.kind === 'giant' || e.kind === 'brute' ? 30 : 0) + (e.kind === 'bomber' ? 60 : 0);
+      if (score > bs) { bs = score; best = e; }
+    }
+    if (!best && S.boss.alive && S.boss.y > TARGET_Y + 40 && Math.abs(S.boss.x - S.hx) < 170) return S.bossVoice;
+    return best;
+  }
+  function aimAt(shot, tgt, spread) {
+    const tx = tgt.isBoss ? S.boss.x : tgt.x + rnd(-spread, spread), ty = (tgt.isBoss ? S.boss.y - 60 : tgt.y - 10 * (tgt.k || 1));
+    const sp = Math.hypot(shot.vx, shot.vy), dx = tx - shot.x, dy = ty - shot.y, d = Math.hypot(dx, dy) || 1;
+    shot.vx = dx / d * sp; shot.vy = dy / d * sp; shot.tgt = tgt;
   }
 
   function laneUnderHero() { return S.lanes.find(l => S.hx >= l.x0 - 4 && S.hx <= l.x1 + 4 && !l.open && !l.done); }
@@ -1646,6 +1738,12 @@
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.k === 'pot') { s.spin += dt * 12; if (Math.random() < 0.6) S.parts.push({ x: s.x + rnd(-2, 2), y: s.y + 8, vx: rnd(-14, 14), vy: 40, life: 0.35, max: 0.35, color: Math.random() < 0.5 ? '#ff9a3d' : '#ffd27a', size: 2 }); if (Math.random() < 0.15) S.smoke.push({ x: s.x, y: s.y + 10, r: 3, vx: rnd(-6, 6), vy: 10, life: 0.6, max: 0.6 }); }
       if (s.k === 'garlic') s.spin += dt * 14;
+      if (s.tgt && !(s.tgt.dead) && !(s.tgt.isBoss && !S.boss.alive)) {
+        const t = s.tgt, tx = t.isBoss ? S.boss.x : t.x, ty = t.isBoss ? S.boss.y - 60 : t.y - 10 * (t.k || 1);
+        const sp = Math.hypot(s.vx, s.vy), dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
+        const turn = Math.min(1, dt * 9);
+        s.vx += (dx / d * sp - s.vx) * turn; s.vy += (dy / d * sp - s.vy) * turn;
+      }
       if (s.k === 'garlic' && Math.random() < 0.3) S.parts.push({ x: s.x, y: s.y + 6, vx: rnd(-10, 10), vy: 20, life: 0.4, max: 0.4, color: '#c8f08a', size: 2.5 });
       let dead = s.y < -30 || s.x < -10 || s.x > W + 10;
       // vault gates & skull tiles
@@ -1687,9 +1785,9 @@
             S.zones.push({ type: 'garlic', x: s.x, y: hitE.y - 4, r: 36, t: 3, max: 3, dps: s.zdps });
             if (S.zones.length > 30) S.zones.shift();
           } else if (s.k === 'bolt') {
-            damageEnemy(hitE, s.dmg); s.hit.add(hitE); burst(s.x, hitE.y - 8, '#ffffff', 2, 60, 0.25);
+            damageEnemy(hitE, s.dmg, s.x); s.hit.add(hitE);
             if (--s.pierce <= 0) dead = true;
-          } else { damageEnemy(hitE, s.dmg); dead = true; if (hitE.kind === 'shield' && !hitE.dead) burst(s.x, hitE.y - 10, '#e8eef5', 2, 60, 0.2, 1.5); sfx.hit(); }
+          } else { damageEnemy(hitE, s.dmg, s.x); dead = true; sfx.hit(); }
         } else if (b.alive && b.y > TARGET_Y + 40 && Math.abs(s.x - b.x) < 60 && s.y <= b.y && oy >= b.y - 170) {
           if (s.k === 'pot') explodeAt(s.x, b.y - 30, 34, s.dmg); else hitBoss(s.dmg);
           burst(s.x, b.y - 30, '#ffb36b', 2, 90, 0.3); dead = true;
@@ -1709,6 +1807,11 @@
       const p = S.smoke[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += 14 * dt;
       if (p.life <= 0) S.smoke.splice(i, 1);
     }
+    for (let i = S.debris.length - 1; i >= 0; i--) {
+      const b = S.debris[i]; b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 420 * dt; b.vx *= 0.98; b.rot += b.vr * dt;
+      if (b.life <= 0) S.debris.splice(i, 1);
+    }
+    for (let i = S.hits.length - 1; i >= 0; i--) { S.hits[i].life -= dt; if (S.hits[i].life <= 0) S.hits.splice(i, 1); }
     for (let i = S.texts.length - 1; i >= 0; i--) { const t = S.texts[i]; t.life -= dt; t.y -= 38 * dt; if (t.life <= 0) S.texts.splice(i, 1); }
     for (let i = S.booms.length - 1; i >= 0; i--) { const b = S.booms[i]; b.life -= dt; if (b.life <= 0) S.booms.splice(i, 1); }
     for (let i = S.bolts.length - 1; i >= 0; i--) { const b = S.bolts[i]; b.life -= dt; if (b.life <= 0) S.bolts.splice(i, 1); }
@@ -1771,6 +1874,8 @@
       const x = px(t.x, t.y), s = depth(t.y);
       drawGlow(GLOW.soul, x, t.y - 10 * s, 70 * s * fl, 0.5);
       drawGlow(GLOW.white, x, t.y - 11 * s, 12 * s * fl, 0.6);
+      ctx.save(); ctx.translate(x, t.y + 6); ctx.scale(1, 0.38);
+      drawGlow(GLOW.soul, 0, 0, 150 * s * fl, 0.22); ctx.restore();
     }
     ctx.restore();
     for (const t of TORCHES) {
@@ -1912,17 +2017,17 @@
       if (e.fac === 'wraith' && !e.flee) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.violet, px(e.x, e.y), e.y - 14 * e.k * depth(e.y), 26 * e.k * depth(e.y), 0.35); ctx.restore(); ctx.globalAlpha = 0.86; }
       const f = ((S.t * 6 + e.ph) | 0) % 2;
       if (e.flee) { ctx.globalAlpha = clamp((e.y + 40) / 120, 0, 1); }
-      const ex = e.x + Math.sin(S.t * 4 + e.ph) * 0.8;
-      drawSpr(spr[f], ex, e.y, e.k);
-      if (e.flash > 0) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.4; drawSpr(spr.white, ex, e.y, e.k); ctx.globalAlpha = ga; }
-      if (e.frozen > 0) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, e.frozen * 2) * 0.85; drawSpr(spr.ice, ex, e.y, e.k); ctx.globalAlpha = ga; }
+      const ex = e.x + Math.sin(S.t * 4 + e.ph) * 0.8, ey = e.y - (e.kb || 0);
+      drawSpr(spr[f], ex, ey, e.k);
+      if (e.flash > 0.03) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (e.k > 2 ? 0.25 : 0.5); drawSpr(spr.white, ex, ey, e.k); ctx.globalAlpha = ga; }
+      if (e.frozen > 0) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, e.frozen * 2) * 0.85; drawSpr(spr.ice, ex, ey, e.k); ctx.globalAlpha = ga; }
       ctx.globalAlpha = 1;
       if (e.kind === 'bomber' && !e.flee) {
         const s = depth(e.y) * e.k;
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         drawGlow(GLOW.soul, px(e.x, e.y - 25 * s), e.y - 25 * s, (14 + Math.random() * 6) * s, 1); ctx.restore();
       }
-      if (e.kind !== 'grunt' && e.kind !== 'archer' && e.hp < e.maxHp && !e.flee) {
+      if ((e.hitT > 0 || (e.kind !== 'grunt' && e.kind !== 'archer')) && e.hp < e.maxHp && !e.flee) {
         const s = depth(e.y) * e.k, w = (e.kind === 'giant' ? 40 : e.kind === 'brute' ? 26 : 14) * s, yy = e.y - (e.kind === 'giant' ? 102 : e.kind === 'brute' ? 60 : 36) * s;
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(px(e.x, e.y) - w / 2, yy, w, 2.5);
         ctx.fillStyle = '#ff4a40'; ctx.fillRect(px(e.x, e.y) - w / 2, yy, w * Math.max(0, e.hp / e.maxHp), 2.5);
@@ -2051,6 +2156,34 @@
       ctx.moveTo(x - R0 * 0.1, y + R0 * 0.2); ctx.lineTo(x + R0 * 0.1, y + R0 * 0.6); ctx.stroke();
       if (Math.random() < 0.8) S.parts.push({ x: (x - W / 2) / depth(y) + W / 2, y, vx: rnd(-40, 40), vy: rnd(-40, 10), life: 0.4, max: 0.4, color: '#ffb347', size: 2.5 });
     }
+  }
+
+  function drawDebris() {
+    for (const b of S.debris) {
+      const x = px(b.x, b.y), a = Math.min(1, b.life * 2);
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(x, b.y); ctx.rotate(b.rot);
+      if (b.skull) {
+        ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(0, 0, b.len * 0.75, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#140c12'; ctx.beginPath(); ctx.arc(-b.len * 0.28, -0.3, b.len * 0.2, 0, TAU); ctx.arc(b.len * 0.28, -0.3, b.len * 0.2, 0, TAU); ctx.fill();
+      } else {
+        ctx.fillStyle = b.col; ctx.fillRect(-b.len, -0.7, b.len * 2, 1.4);
+        ctx.beginPath(); ctx.arc(-b.len, 0, 1.1, 0, TAU); ctx.arc(b.len, 0, 1.1, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  function drawLock() {
+    const t = S.lock; if (!t || S.over || (t.isBoss && !S.boss.alive)) return;
+    const isB = t.isBoss, x = isB ? S.boss.x : t.x, y = isB ? S.boss.y - 70 : t.y - 12 * (t.k || 1);
+    const d = depth(y), r = (isB ? 46 : 10 + 6 * (t.k || 1)) * d, sx = px(x, y), spin = S.t * 2.2, pulse = 1 + 0.08 * Math.sin(S.t * 10);
+    ctx.save(); ctx.translate(sx, y); ctx.rotate(spin); ctx.scale(pulse, pulse);
+    ctx.strokeStyle = 'rgba(255,70,50,0.95)'; ctx.lineWidth = 2.2; ctx.shadowColor = '#ff3b30'; ctx.shadowBlur = 8;
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath(); ctx.moveTo(r, r * 0.45); ctx.lineTo(r, r); ctx.lineTo(r * 0.45, r); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,70,50,0.9)'; ctx.beginPath(); ctx.arc(sx, y, 1.8, 0, TAU); ctx.fill();
   }
 
   function drawSlam() {
@@ -2222,7 +2355,16 @@
     }
     for (const p of S.parts) {
       ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
-      ctx.fillStyle = p.color; ctx.fillRect(px(p.x, p.y) - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (p.streak) {
+        ctx.strokeStyle = p.color; ctx.lineWidth = p.size; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(px(p.x, p.y), p.y); ctx.lineTo(px(p.x - p.vx * 0.04, p.y), p.y - p.vy * 0.04); ctx.stroke();
+      } else { ctx.fillStyle = p.color; ctx.fillRect(px(p.x, p.y) - p.size / 2, p.y - p.size / 2, p.size, p.size); }
+    }
+    for (const h of S.hits) {
+      const a = h.life / 0.12, x = px(h.x, h.y), r = 9 * (1.4 - a);
+      ctx.globalAlpha = a; drawGlow(GLOW.white, x, h.y, 26, 0.9);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(x - r, h.y); ctx.lineTo(x + r, h.y); ctx.moveTo(x, h.y - r); ctx.lineTo(x, h.y + r); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     // embers
@@ -2313,6 +2455,10 @@
   }
   function roundRectPath(x, y, w, h, r) { rrect(ctx, x, y, w, h, r); }
 
+  // Cheap bloom: a quarter-size copy of the frame, blurred and added back on top.
+  const bloom = document.createElement('canvas'); bloom.width = Math.round(W * SCALE / 4); bloom.height = Math.round(H * SCALE / 4);
+  const bg = bloom.getContext('2d');
+  const BLOOM = 'filter' in ctx;
   function draw() {
     ctx.save();
     if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake, rnd(-1, 1) * S.shake);
@@ -2326,6 +2472,8 @@
     drawBombs();
     drawCrates();
     drawEnemies();
+    drawDebris();
+    drawLock();
     drawShots();
     drawHose();
     drawSquad();
@@ -2334,6 +2482,12 @@
     drawMeteor();
     drawFog();
     ctx.restore();
+    if (BLOOM) {
+      bg.clearRect(0, 0, bloom.width, bloom.height);
+      bg.drawImage(cv, 0, 0, bloom.width, bloom.height);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.32; ctx.filter = 'blur(5px) brightness(1.1)';
+      ctx.drawImage(bloom, 0, 0, W, H); ctx.restore();
+    }
     ctx.drawImage(vig, 0, 0, W, H);
     if (S.flashSky > 0) { ctx.fillStyle = `rgba(230,210,255,${S.flashSky * 0.35})`; ctx.fillRect(0, 0, W, H); }
     drawHud();
