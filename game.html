@@ -984,7 +984,7 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
       speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
@@ -1556,6 +1556,15 @@
     }
 
     if (live) updateBombs(dt);
+    // danger: the horde is about to break the line, or the squad is nearly gone
+    {
+      let fy = -1e9; for (const e of S.enemies) if (!e.dead && !e.flee && e.y > fy) fy = e.y;
+      const near = clamp((fy - (LINE_Y - 140)) / 120, 0, 1), low = S.army < 12 ? 1 - S.army / 12 : 0;
+      const target = live ? Math.max(near * 0.8, low) : 0;
+      S.danger += (target - S.danger) * Math.min(1, dt * 4);
+      S.beatT -= dt;
+      if (S.danger > 0.25 && S.beatT <= 0) { S.beatT = 0.85 - 0.35 * S.danger; tone(62, 0.12, 'sine', 0.16 * S.danger, -10); tone(55, 0.1, 'sine', 0.12 * S.danger, -8, 0.16); }
+    }
     updateFlyers(dt);
     for (let i = S.fallen.length - 1; i >= 0; i--) { S.fallen[i].life -= dt; if (S.fallen[i].life <= 0) S.fallen.splice(i, 1); }
     // dust kicked up by the marching front ranks
@@ -2693,6 +2702,15 @@
       ctx.drawImage(bloom, 0, 0, W, H); ctx.restore();
     }
     ctx.drawImage(vig, 0, 0, W, H);
+    if (S.danger > 0.05) { // red pulse at the screen edges, in time with the heartbeat
+      const pulse = 0.55 + 0.45 * Math.sin(S.t * (5 + 4 * S.danger));
+      // an oval that follows the edges of the tall screen
+      ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(1, H / W);
+      const dg = ctx.createRadialGradient(0, 0, W * 0.3, 0, 0, W * 0.62);
+      dg.addColorStop(0, 'rgba(220,0,10,0)'); dg.addColorStop(1, `rgba(220,0,10,${Math.min(0.8, 0.95 * S.danger * (0.6 + 0.4 * pulse))})`);
+      ctx.fillStyle = dg; ctx.fillRect(-W / 2, -W / 2, W, W);
+      ctx.restore();
+    }
     if (S.flashSky > 0) { ctx.fillStyle = `rgba(230,210,255,${S.flashSky * 0.35})`; ctx.fillRect(0, 0, W, H); }
     drawHud();
   }
