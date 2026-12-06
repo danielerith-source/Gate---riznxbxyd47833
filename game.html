@@ -984,7 +984,7 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], slotFire: [], hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], slotFire: [], fallen: [], dustT: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
       speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
@@ -1468,6 +1468,7 @@
         e.dead = true;
         const k = KINDS[e.kind], loss = k.contact * e.worth;
         S.army -= loss;
+        soldierFalls(e.x, Math.min(loss, 4));
         if (Math.random() < 0.08) say(spot(e.x, LINE_Y - 30), pickLine('breach'), 1.6);
         if (e.kind === 'bomber') { boom(e.x, e.y, 34); sfx.boom(); S.shake = Math.min(12, S.shake + 5); floatText(e.x, e.y - 30, '-' + loss, '#ff6a5f', 18); }
         else if (e.kind === 'giant') { boom(e.x, e.y, 50, 'red'); sfx.slam(); S.shake = 14; floatText(e.x, e.y - 60, '-' + loss, '#ff4a40', 24); }
@@ -1484,7 +1485,7 @@
         S.foeArrows.splice(i, 1);
         if (live && Math.abs(a.x - S.hx) < half + 4) {
           const d = 1;
-          S.army -= d; burst(a.x, a.y, '#9fd4ff', 6, 90); sfx.hurt(); floatText(a.x, a.y - 26, '-' + d, '#ff8a7a', 14);
+          S.army -= d; soldierFalls(a.x, 1); burst(a.x, a.y, '#9fd4ff', 6, 90); sfx.hurt(); floatText(a.x, a.y - 26, '-' + d, '#ff8a7a', 14);
         } else burst(a.x, a.y, '#6b5a50', 3, 40, 0.3);
       }
     }
@@ -1546,6 +1547,18 @@
     }
 
     if (live) updateBombs(dt);
+    for (let i = S.fallen.length - 1; i >= 0; i--) { S.fallen[i].life -= dt; if (S.fallen[i].life <= 0) S.fallen.splice(i, 1); }
+    // dust kicked up by the marching front ranks
+    S.dustT -= dt;
+    if (S.dustT <= 0 && live) {
+      S.dustT = 0.08;
+      let fy = -1e9; for (const e of S.enemies) if (!e.dead && !e.flee && e.y > fy) fy = e.y;
+      if (fy > TARGET_Y) {
+        const row = S.enemies.filter(e => !e.dead && !e.flee && e.y > fy - 26);
+        const e = row[(Math.random() * row.length) | 0];
+        if (e && !e.frozen && e.fac !== 'wraith') S.parts.push({ x: e.x + rnd(-6, 6), y: e.y + 2, vx: rnd(-14, 14), vy: rnd(-22, -8), life: 0.7, max: 0.7, color: 'rgba(120,108,98,0.55)', size: rnd(3, 5) * (e.k || 1) * 0.6 });
+      }
+    }
     S.bossVoice.x = S.boss.x; S.bossVoice.y = S.boss.y;
     updateBanter(dt);
 
@@ -2393,7 +2406,26 @@
     }
   }
 
+  // A visible casualty: one of your archers topples and fades where the blow landed.
+  function soldierFalls(x, n) {
+    for (let i = 0; i < n; i++) {
+      const fx = clamp(x + rnd(-14, 14), S.hx - 44, S.hx + 44);
+      S.fallen.push({ x: fx, y: PLAYER_Y + rnd(14, 44), life: 0.9, dir: Math.random() < 0.5 ? -1 : 1 });
+    }
+    if (S.fallen.length > 24) S.fallen.splice(0, S.fallen.length - 24);
+  }
+  function drawFallen() {
+    for (const f of S.fallen) {
+      const a = Math.min(1, f.life / 0.5), k = 1 - f.life / 0.9;
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(px(f.x, f.y), f.y); ctx.rotate(f.dir * Math.min(1.4, k * 3));
+      drawSprRaw(SPRITES.ally[0], depth(f.y));
+      ctx.globalAlpha = a * 0.5; drawSprRaw(SPRITES.ally.white, depth(f.y));
+      ctx.restore();
+    }
+  }
+
   function drawSquad() {
+    drawFallen();
     const n = shooterCount();
     for (let k = n - 1; k >= 1; k--) {
       const [dx, dy] = slot(k);
