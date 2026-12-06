@@ -1200,7 +1200,15 @@
     b.hp -= d; b.flash = 0.06; b.dmgAcc = (b.dmgAcc || 0) + d;
     if (b.phase === 0 && b.hp < b.maxHp * 0.66) { b.phase = 1; summon(); }
     if (b.phase === 1 && b.hp < b.maxHp * 0.33) { b.phase = 2; summon(); }
-    if (b.hp <= 0) { b.alive = false; boom(b.x, b.y - 30, 70); boom(b.x - 20, b.y - 10, 40); sfx.boom(); S.coins += 40 * S.L; endLevel('win'); }
+    if (b.hp <= 0) {
+      b.alive = false; boom(b.x, b.y - 30, 70); sfx.boom(); S.coins += 40 * S.L;
+      // the Bone King's fall: slow motion, he topples and shatters, his crown spins away
+      S.slowmo = 1.6; S.shake = 16; S.flashSky = 0.5;
+      S.kingFall = { x: b.x, y: b.y, t: 0, dir: S.hx < b.x ? 1 : -1, cx: b.x, cy: b.y - 100, cvx: rnd(-60, 60), cvy: -260, crot: 0 };
+      S.banner = { text: 'THE BONE KING FALLS', life: 2.4 };
+      tone(110, 1.2, 'sawtooth', 0.08, -60); tone(55, 1.6, 'sine', 0.15, -20);
+      endLevel('win');
+    }
   }
   function summon() {
     const b = S.boss;
@@ -1400,7 +1408,7 @@
     save.coins += S.coins;
     if (result === 'win') { save.best = Math.max(save.best, S.L); save.level = Math.max(save.level, S.L + 1); }
     persist();
-    setTimeout(showEnd, 1500);
+    setTimeout(showEnd, S.kingFall ? 2600 : 1500);
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -2204,6 +2212,37 @@
     }
   }
 
+  function updateKingFall(dt) {
+    const k = S.kingFall; k.t += dt;
+    k.cx += k.cvx * dt; k.cy += k.cvy * dt; k.cvy += 380 * dt; k.crot += dt * 7;
+    if (k.cy > k.y - 8 && k.cvy > 0) { k.cy = k.y - 8; k.cvy *= -0.35; k.cvx *= 0.6; if (Math.abs(k.cvy) < 30) k.cvy = 0; }
+    if (!k.shattered && k.t > 0.75) {
+      k.shattered = true;
+      for (let i = 0; i < 4; i++) shatter({ x: k.x + rnd(-30, 30), y: k.y - rnd(0, 60), k: 2.4, kind: 'giant', fac: 'legion' });
+      burst(k.x, k.y - 40, '#7dffa8', 40, 220, 1, 3); boom(k.x, k.y - 20, 60); S.shake = 14;
+    }
+  }
+  function drawKingFall() {
+    const k = S.kingFall; if (!k) return;
+    if (!k.shattered) {
+      const a = Math.min(1, k.t / 0.75), spr = SPRITES.boss[0], s = depth(k.y) * BOSS_K;
+      ctx.save(); ctx.translate(px(k.x, k.y), k.y + a * 10); ctx.rotate(k.dir * a * 1.15); ctx.globalAlpha = 1 - a * 0.3;
+      drawSprRaw(spr, s);
+      ctx.globalAlpha = a * 0.6; drawSprRaw(SPRITES.boss.white, s);
+      ctx.restore();
+    }
+    // the crown, spinning through the air and bouncing on the flagstones
+    const x = px(k.cx, k.cy);
+    ctx.save(); ctx.translate(x, k.cy); ctx.rotate(k.crot); ctx.scale(2.2, 2.2);
+    const cg = ctx.createLinearGradient(0, -5, 0, 3); cg.addColorStop(0, '#ffe08a'); cg.addColorStop(1, '#9a6a1a');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-5, 2);
+    for (let i = 0; i < 5; i++) { const cx = -5 + i * 2.5; ctx.lineTo(cx + 1.25, i % 2 ? -2.5 : -5); ctx.lineTo(cx + 2.5, -1); }
+    ctx.lineTo(5, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#7dffa8'; ctx.beginPath(); ctx.arc(0, -0.5, 0.9, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.gold, x, k.cy, 40, 0.5); ctx.restore();
+  }
+
   function drawDebris() {
     for (const b of S.debris) {
       const x = px(b.x, b.y), a = Math.min(1, b.life * 2);
@@ -2558,6 +2597,7 @@
     drawCrates();
     drawEnemies();
     drawDebris();
+    drawKingFall();
     drawLock();
     drawShots();
     drawHose();
@@ -2587,7 +2627,10 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     if (S) {
-      if (running) update(dt); else { S.t += dt; updateFx(dt); }
+      let sdt = dt;
+      if (S.slowmo > 0) { S.slowmo -= dt; sdt = dt * 0.35; }
+      if (S.kingFall) updateKingFall(sdt);
+      if (running) update(sdt); else { S.t += sdt; updateFx(sdt); }
       draw();
       if (running) {
         const p = Math.round(S.meteorCharge / S.meteorNeed * 100);
