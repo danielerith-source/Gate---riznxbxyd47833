@@ -984,7 +984,7 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, combo: 0, comboT: 0, comboPop: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
       speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
@@ -1165,7 +1165,14 @@
   function killEnemy(e) {
     e.dead = true;
     const k = KINDS[e.kind];
-    S.kills++; S.coins += k.coin * e.worth; S.meteorCharge = Math.min(S.meteorNeed, S.meteorCharge + (e.kind === 'giant' ? 15 : e.kind === 'brute' ? 6 : 2));
+    S.kills++; S.coins += k.coin * e.worth;
+    // kill combo: kills in quick succession build a streak that pays out bonus gold at milestones
+    S.combo = S.comboT > 0 ? S.combo + 1 : 1; S.comboT = 1.6; S.comboPop = 1;
+    if (S.combo >= 25 && S.combo % 25 === 0) {
+      const bonus = 5 * (S.combo / 25);
+      S.coins += bonus; floatText(W - 70, 120, `COMBO ${S.combo}! +${bonus} GOLD`, '#ffd23f', 16);
+      tone(784, 0.12, 'triangle', 0.07, 0); tone(1046, 0.18, 'triangle', 0.07, 0, 0.1);
+    } S.meteorCharge = Math.min(S.meteorNeed, S.meteorCharge + (e.kind === 'giant' ? 15 : e.kind === 'brute' ? 6 : 2));
     shatter(e);
     burst(e.x, e.y - 8, '#e9e1c9', e.kind === 'giant' ? 30 : e.kind === 'brute' ? 12 : 4, 120, 0.5, 2.5);
     burst(e.x, e.y - 14, '#7dffa8', e.kind === 'giant' ? 16 : 4, 60, 0.7, 2);
@@ -1556,6 +1563,8 @@
     }
 
     if (live) updateBombs(dt);
+    if (S.comboT > 0) { S.comboT -= dt; if (S.comboT <= 0) S.combo = 0; }
+    S.comboPop = Math.max(0, S.comboPop - dt * 6);
     // danger: the horde is about to break the line, or the squad is nearly gone
     {
       let fy = -1e9; for (const e of S.enemies) if (!e.dead && !e.flee && e.y > fy) fy = e.y;
@@ -2655,6 +2664,16 @@
       band.addColorStop(0, 'rgba(90,0,8,0)'); band.addColorStop(0.5, 'rgba(90,0,8,0.85)'); band.addColorStop(1, 'rgba(90,0,8,0)');
       ctx.fillStyle = band; ctx.fillRect(0, 150, W, 40);
       text(bn.text, W / 2 + (1 - a) * 30, 170, 19, '#ffd8c8', '#2a0004');
+      ctx.globalAlpha = 1;
+    }
+    if (S.combo >= 5 && S.comboT > 0) {
+      const c = S.combo, size = 14 + Math.min(14, c / 8) + S.comboPop * 6;
+      const col = c >= 100 ? '#ff6a5f' : c >= 25 ? '#ffd23f' : '#ffffff';
+      ctx.globalAlpha = Math.min(1, S.comboT * 2);
+      text('×' + c, W - 44, 96, size, col, 'rgba(0,0,0,0.8)');
+      text('COMBO', W - 44, 96 + size * 0.75, 10, 'rgba(243,234,219,0.85)', 'rgba(0,0,0,0.8)', '"Barlow Condensed", sans-serif', 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(W - 70, 96 + size * 0.75 + 8, 52, 2.5);
+      ctx.fillStyle = col; ctx.fillRect(W - 70, 96 + size * 0.75 + 8, 52 * Math.min(1, S.comboT / 1.6), 2.5);
       ctx.globalAlpha = 1;
     }
     if (S.hint > 0) {
