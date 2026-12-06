@@ -984,7 +984,7 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], slotFire: [], fallen: [], dustT: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
       speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
@@ -1538,8 +1538,8 @@
         const lx = (ln.x0 + ln.x1) / 2;
         if (t.dead || !live) continue;
         const before = S.army;
-        if (t.kind === 'add') { S.army += t.v; floatText(lx, BARRIER_Y + 40, '+' + t.v, ln.tone === 'gold' ? '#ffbf6a' : '#7ff0c0', 24); sfx.gain(); }
-        else if (t.kind === 'mul') { S.army *= t.v; floatText(lx, BARRIER_Y + 40, '×' + t.v, '#e7a8ff', 30); sfx.gain(); }
+        if (t.kind === 'add') { S.army += t.v; flyToBanner(lx, BARRIER_Y + 40, '+' + t.v, ln.tone === 'gold' ? '#ffbf6a' : '#7ff0c0', ln.tone === 'gold' ? 'fire' : 'soul'); sfx.gain(); }
+        else if (t.kind === 'mul') { S.army *= t.v; flyToBanner(lx, BARRIER_Y + 40, '×' + t.v, '#e7a8ff', 'violet'); sfx.gain(); }
         else if (t.kind === 'weapon') { addStash(t.w); burst(lx, BARRIER_Y + 40, WEAPONS[t.w].color, 20, 160); }
         else if (t.kind === 'skull') { S.army -= t.v; floatText(lx, BARRIER_Y + 40, '-' + t.v, '#ff4a40', 26); sfx.bad(); S.shake = 8; burst(lx, BARRIER_Y + 40, '#ff3b30', 18, 150); }
         for (let i = 0; i < Math.min(8, S.army - before); i++) S.runners.push({ x: lx + rnd(-25, 25), y: BARRIER_Y + 50 + rnd(0, 20), f: Math.random() });
@@ -1547,6 +1547,7 @@
     }
 
     if (live) updateBombs(dt);
+    updateFlyers(dt);
     for (let i = S.fallen.length - 1; i >= 0; i--) { S.fallen[i].life -= dt; if (S.fallen[i].life <= 0) S.fallen.splice(i, 1); }
     // dust kicked up by the marching front ranks
     S.dustT -= dt;
@@ -2424,6 +2425,34 @@
     }
   }
 
+  // Rune stone rewards fly as glowing orbs into the army banner, which swells as they land.
+  function flyToBanner(x, y, text, color, glow) {
+    S.flyers.push({ x0: x, y0: y, t: 0, dur: 0.55, text, color, glow });
+    if (S.flyers.length > 16) S.flyers.shift();
+  }
+  function updateFlyers(dt) {
+    S.bannerPulse = Math.max(0, (S.bannerPulse || 0) - dt * 2.5);
+    for (let i = S.flyers.length - 1; i >= 0; i--) {
+      const f = S.flyers[i]; f.t += dt;
+      if (f.t >= f.dur) { S.flyers.splice(i, 1); S.bannerPulse = 0.45; burst(S.hx, PLAYER_Y - 96, f.color, 8, 120, 0.4, 2.5); }
+    }
+  }
+  function drawFlyers() {
+    for (const f of S.flyers) {
+      const k = f.t / f.dur, e = k * k * (3 - 2 * k), tx = S.hx, ty = PLAYER_Y - 96;
+      const x = f.x0 + (tx - f.x0) * e, y = f.y0 + (ty - f.y0) * e - Math.sin(Math.PI * k) * 70, sx = px(x, y);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let i = 1; i <= 4; i++) {
+        const kk = Math.max(0, k - i * 0.05), ee = kk * kk * (3 - 2 * kk);
+        const tx2 = f.x0 + (tx - f.x0) * ee, ty2 = f.y0 + (ty - f.y0) * ee - Math.sin(Math.PI * kk) * 70;
+        drawGlow(GLOW[f.glow], px(tx2, ty2), ty2, 30 - i * 5, 0.5 - i * 0.1);
+      }
+      drawGlow(GLOW[f.glow], sx, y, 46, 0.9); drawGlow(GLOW.white, sx, y, 16, 0.9);
+      ctx.restore();
+      text(f.text, sx, y, 18 * (1 - 0.3 * k), '#ffffff', 'rgba(0,0,0,0.75)');
+    }
+  }
+
   function drawSquad() {
     drawFallen();
     const n = shooterCount();
@@ -2446,14 +2475,18 @@
       if (g < 0.6) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.white, sx, sy, 16, 0.9 * Math.sin(g / 0.6 * Math.PI)); ctx.restore(); }
     }
     // army banner
-    const bx = px(S.hx, PLAYER_Y), by = PLAYER_Y - 96;
+    const bx = px(S.hx, PLAYER_Y), by = PLAYER_Y - 96, pulse = S.bannerPulse || 0;
     const label = String(Math.max(0, S.army));
+    ctx.save(); ctx.translate(bx, by); ctx.scale(1 + pulse * 0.5, 1 + pulse * 0.5); ctx.translate(-bx, -by);
+    if (pulse > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.blue, bx, by, 90 * pulse + 20, pulse * 1.6); ctx.restore(); }
     ctx.font = '18px Bungee, Impact, sans-serif';
     const w = Math.max(40, ctx.measureText(label).width + 20);
     ctx.fillStyle = '#0d4fa8'; ctx.strokeStyle = '#cfe9ff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(bx - w / 2, by - 13); ctx.lineTo(bx + w / 2, by - 13); ctx.lineTo(bx + w / 2, by + 6); ctx.lineTo(bx, by + 14); ctx.lineTo(bx - w / 2, by + 6); ctx.closePath();
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, bx, by - 2);
+    ctx.restore();
+    drawFlyers();
   }
 
   function drawArrowWarnings() {
