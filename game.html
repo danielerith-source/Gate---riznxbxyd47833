@@ -1191,7 +1191,11 @@
   }
   function hitGate(ln, d) {
     if (ln.open || ln.done || ln.drop > 0.05) return;
-    ln.hp -= d; ln.flash = 0.08;
+    ln.hp -= d; ln.flash = 0.08; ln.jolt = 1;
+    if (Math.random() < 0.35) { // stone chips knocked off the seal
+      const cx = (ln.x0 + ln.x1) / 2;
+      S.parts.push({ x: cx + rnd(-14, 14), y: BARRIER_Y + 12 + rnd(-6, 6), vx: rnd(-90, 90), vy: rnd(-140, -60), life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#8e8798' : '#c9b8e8', size: rnd(1.5, 3) });
+    }
     if (ln.hp <= 0) openLane(ln);
   }
   function hitBoss(d) {
@@ -1226,6 +1230,11 @@
     S.shake = Math.max(S.shake, 7);
     const cx = (ln.x0 + ln.x1) / 2;
     burst(cx, BARRIER_Y + 12, '#8e8798', 30, 240, 0.9, 3.5); burst(cx, BARRIER_Y + 12, '#c9a0ff', 18, 160, 0.7, 2); puff(cx, BARRIER_Y + 14, 8, 16);
+    for (let i = 0; i < 12; i++) { // tumbling slabs of the broken seal
+      const a = -Math.PI / 2 + rnd(-1.5, 1.5), v = rnd(120, 260);
+      S.debris.push({ x: cx + rnd(-20, 20), y: BARRIER_Y + 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, rot: rnd(0, 6), vr: rnd(-10, 10), life: rnd(0.8, 1.2), len: rnd(3.5, 6), col: i % 3 ? '#6e6878' : '#a79fb8', slab: true });
+    }
+    S.booms.push({ x: cx, y: BARRIER_Y + 14, r: 70, life: 0.55, max: 0.55, color: 'ring' });
     floatText(cx, BARRIER_Y - 6, 'SEAL BROKEN', '#e6d6ff', 18);
     sfx.open();
   }
@@ -2046,7 +2055,8 @@
       ctx.lineTo(mx + Math.cos(a - 0.1) * (r1 + r2), my + Math.sin(a - 0.1) * (r1 + r2) * 0.6); ctx.stroke();
     }
     // medallion
-    const s = depth(y0 + 12), mr = 17 * s;
+    ln.jolt = Math.max(0, (ln.jolt || 0) - 0.12);
+    const s = depth(y0 + 12), mr = 17 * s * (1 + 0.12 * (ln.jolt || 0));
     const mg = ctx.createRadialGradient(mx - mr * 0.3, my - mr * 0.4, 2, mx, my, mr);
     mg.addColorStop(0, '#7a7488'); mg.addColorStop(1, '#2c2836');
     ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(mx, my, mr, mr * 0.78, 0, 0, TAU); ctx.fill();
@@ -2264,6 +2274,9 @@
       if (b.skull) {
         ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(0, 0, b.len * 0.75, 0, TAU); ctx.fill();
         ctx.fillStyle = '#140c12'; ctx.beginPath(); ctx.arc(-b.len * 0.28, -0.3, b.len * 0.2, 0, TAU); ctx.arc(b.len * 0.28, -0.3, b.len * 0.2, 0, TAU); ctx.fill();
+      } else if (b.slab) {
+        ctx.fillStyle = b.col; ctx.beginPath(); ctx.moveTo(-b.len, -b.len * 0.5); ctx.lineTo(b.len * 0.8, -b.len * 0.7); ctx.lineTo(b.len, b.len * 0.4); ctx.lineTo(-b.len * 0.6, b.len * 0.6); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.8; ctx.stroke();
       } else {
         ctx.fillStyle = b.col; ctx.fillRect(-b.len, -0.7, b.len * 2, 1.4);
         ctx.beginPath(); ctx.arc(-b.len, 0, 1.1, 0, TAU); ctx.arc(b.len, 0, 1.1, 0, TAU); ctx.fill();
