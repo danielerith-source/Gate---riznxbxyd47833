@@ -115,6 +115,10 @@
   #bomb span em { position: absolute; top: -6px; right: -6px; font-style: normal; font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px;
     background: var(--bc, #ff8a3d); color: #120a10; display: flex; align-items: center; justify-content: center; border: 2px solid #120a10; }
   #bomb.empty { opacity: 0.55; }
+  #pause { position: absolute; top: calc(10% + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); width: 36px; height: 36px;
+           border-radius: 10px; border: 1px solid rgba(243,234,219,0.3); background: rgba(0,0,0,0.5); color: var(--bone); font-size: 13px; cursor: pointer; }
+  #pause[hidden] { display: none; }
+  #pause:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   #stash { position: absolute; right: calc(10px + env(safe-area-inset-right, 0px)); bottom: calc(56px + env(safe-area-inset-bottom, 0px));
            display: flex; flex-direction: column-reverse; gap: 8px; align-items: flex-end; }
   #stash[hidden] { display: none; }
@@ -195,6 +199,15 @@
       </div>
     </div>
 
+    <button id="pause" hidden aria-label="Pause">❚❚</button>
+    <div class="overlay" id="pauseOv" hidden>
+      <div class="kicker">Paused</div>
+      <div class="big">THE HORDE WAITS</div>
+      <div class="row">
+        <button class="btn" id="resumeBtn">RESUME</button>
+        <button class="btn alt" id="quitBtn">QUIT TO MENU</button>
+      </div>
+    </div>
     <div class="overlay" id="shopOv" hidden>
       <div class="kicker">Armoury</div>
       <div class="coins"><span class="coin"></span><span id="shopCoins">0</span></div>
@@ -2670,10 +2683,10 @@
       const c = S.combo, size = 14 + Math.min(14, c / 8) + S.comboPop * 6;
       const col = c >= 100 ? '#ff6a5f' : c >= 25 ? '#ffd23f' : '#ffffff';
       ctx.globalAlpha = Math.min(1, S.comboT * 2);
-      text('×' + c, W - 44, 96, size, col, 'rgba(0,0,0,0.8)');
-      text('COMBO', W - 44, 96 + size * 0.75, 10, 'rgba(243,234,219,0.85)', 'rgba(0,0,0,0.8)', '"Barlow Condensed", sans-serif', 3);
-      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(W - 70, 96 + size * 0.75 + 8, 52, 2.5);
-      ctx.fillStyle = col; ctx.fillRect(W - 70, 96 + size * 0.75 + 8, 52 * Math.min(1, S.comboT / 1.6), 2.5);
+      text('×' + c, W - 44, 140, size, col, 'rgba(0,0,0,0.8)');
+      text('COMBO', W - 44, 140 + size * 0.75, 10, 'rgba(243,234,219,0.85)', 'rgba(0,0,0,0.8)', '"Barlow Condensed", sans-serif', 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(W - 70, 140 + size * 0.75 + 8, 52, 2.5);
+      ctx.fillStyle = col; ctx.fillRect(W - 70, 140 + size * 0.75 + 8, 52 * Math.min(1, S.comboT / 1.6), 2.5);
       ctx.globalAlpha = 1;
     }
     if (S.hint > 0) {
@@ -2764,14 +2777,30 @@
     requestAnimationFrame(frame);
   }
 
-  const overlays = ['menu', 'win', 'lose', 'shopOv'];
+  const overlays = ['menu', 'win', 'lose', 'shopOv', 'pauseOv'];
   let shopReturn = 'menu';
-  function show(id) { overlays.forEach(o => { $(o).hidden = o !== id; }); meteorBtn.hidden = id !== null; bombBtn.hidden = id !== null; $('stash').hidden = id !== null; }
+  function show(id) { overlays.forEach(o => { $(o).hidden = o !== id; }); meteorBtn.hidden = id !== null; bombBtn.hidden = id !== null; $('stash').hidden = id !== null; $('pause').hidden = id !== null; }
 
   function start(L) {
     level = L; newLevel(L); show(null); running = true; initAudio(); renderStash();
     S.banner = { text: FACTIONS[S.fac].name.toUpperCase() + (S.mix ? ' + ' + FACTIONS[S.fac2].name.split(' ')[0].toUpperCase() : ''), life: 2.6 };
   }
+  // Pause: from the button, the Escape/P keys, or automatically when the page is hidden mid-level.
+  function pauseGame() {
+    if (!running || !S || S.over) return;
+    running = false; show('pauseOv'); $('resumeBtn').focus();
+  }
+  function resumeGame() {
+    if (!S || S.over) return;
+    show(null); running = true; initAudio();
+  }
+  $('pause').addEventListener('pointerdown', e => e.stopPropagation());
+  $('pause').addEventListener('click', pauseGame);
+  $('resumeBtn').addEventListener('click', resumeGame);
+  $('quitBtn').addEventListener('click', () => { if (S) S.over = true; refreshMenu(); show('menu'); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { if (running) pauseGame(); else if (!$('pauseOv').hidden) resumeGame(); } });
+
   function showEnd() {
     running = false;
     if (S.result === 'win') {
