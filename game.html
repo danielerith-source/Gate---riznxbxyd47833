@@ -81,6 +81,14 @@
   .stars span:nth-child(2) { animation-delay: 0.3s; } .stars span:nth-child(3) { animation-delay: 0.6s; }
   @keyframes starIn { to { transform: scale(1); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .stars span { animation: none; transform: none; opacity: 1; } }
+  .lvgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(340px, 100%); }
+  .lv { font-family: var(--display); color: var(--bone); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px 8px;
+        cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 20px; }
+  .lv small { font-family: var(--body); font-size: 9px; letter-spacing: 0.08em; color: var(--muted); }
+  .lv i { font-style: normal; font-size: 12px; letter-spacing: 1px; color: rgba(243,234,219,0.2); }
+  .lv i b { font-weight: 400; color: var(--gold); }
+  .lv.next { border-color: var(--gold); box-shadow: 0 0 14px rgba(255,194,61,0.35); }
+  .lv:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   .tabs { display: flex; gap: 6px; width: min(360px, 100%); }
   .tab { flex: 1; font-family: var(--display); font-size: 14px; padding: 8px; border-radius: 10px; cursor: pointer;
          color: var(--muted); background: var(--panel); border: 1px solid var(--line); }
@@ -178,6 +186,7 @@
       <button class="btn" id="playBtn">PLAY</button>
       <div class="row">
         <button class="btn alt" id="menuShopBtn">ARMOURY</button>
+        <button class="btn alt" id="levelsBtn">LEVELS</button>
       </div>
       <div class="small" id="menuInfo"></div>
       <button class="link" id="resetBtn">Restart campaign from level 1</button>
@@ -214,6 +223,12 @@
         <button class="btn" id="resumeBtn">RESUME</button>
         <button class="btn alt" id="quitBtn">QUIT TO MENU</button>
       </div>
+    </div>
+    <div class="overlay" id="levelsOv" hidden>
+      <div class="kicker">Choose a level</div>
+      <div class="big">THE ROAD SO FAR</div>
+      <div class="lvgrid" id="lvGrid"></div>
+      <button class="btn" id="levelsBack">BACK</button>
     </div>
     <div class="overlay" id="shopOv" hidden>
       <div class="kicker">Armoury</div>
@@ -2677,7 +2692,7 @@
       ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(36, y + 5, 98, 3);
       ctx.fillStyle = wpn.color; ctx.fillRect(36, y + 5, 98 * clamp(S.weaponT / WEAPON_TIME, 0, 1), 3);
     }
-    if (S.banner) {
+    if (S.banner && running) {
       const bn = S.banner, a = clamp(Math.min(bn.life, 2.4 - bn.life) * 3, 0, 1);
       ctx.globalAlpha = a;
       const band = ctx.createLinearGradient(0, 0, W, 0);
@@ -2696,7 +2711,7 @@
       ctx.fillStyle = col; ctx.fillRect(W - 70, 140 + size * 0.75 + 8, 52 * Math.min(1, S.comboT / 1.6), 2.5);
       ctx.globalAlpha = 1;
     }
-    if (S.hint > 0) {
+    if (S.hint > 0 && running) {
       ctx.globalAlpha = clamp(S.hint, 0, 1);
       text('DRAG TO MOVE', W / 2, 560, 18, '#fff');
       text('Break the small crypt seal first →', W / 2, 586, 14, '#cfe9ff', 'rgba(0,0,0,0.8)', '"Barlow Condensed", sans-serif', 3);
@@ -2784,7 +2799,7 @@
     requestAnimationFrame(frame);
   }
 
-  const overlays = ['menu', 'win', 'lose', 'shopOv', 'pauseOv'];
+  const overlays = ['menu', 'win', 'lose', 'shopOv', 'pauseOv', 'levelsOv'];
   let shopReturn = 'menu';
   function show(id) { overlays.forEach(o => { $(o).hidden = o !== id; }); meteorBtn.hidden = id !== null; bombBtn.hidden = id !== null; $('stash').hidden = id !== null; $('pause').hidden = id !== null; }
 
@@ -2879,6 +2894,22 @@
   $('nextBtn').addEventListener('click', () => start(save.level));
   $('retryBtn').addEventListener('click', () => start(level));
   $('menuShopBtn').addEventListener('click', () => openShop('menu'));
+  // level select: replay any unlocked level to chase a better star rating
+  const FAC_SHORT = { legion: 'LEGION', ghoul: 'GHOULS', knight: 'KNIGHTS', wraith: 'WRAITHS' };
+  function renderLevels() {
+    const g = $('lvGrid'); g.innerHTML = '';
+    const top = Math.max(1, save.level);
+    for (let L = 1; L <= top; L++) {
+      const st = (save.stars || {})[L] || 0, b = document.createElement('button');
+      b.className = 'lv' + (L === top ? ' next' : '');
+      b.setAttribute('aria-label', `Level ${L}, ${st} of 3 stars`);
+      b.innerHTML = `${L}<small>${FAC_SHORT[FACTION_ORDER[(L - 1) % 4]]}</small><i>${'<b>★</b>'.repeat(st)}${'★'.repeat(3 - st)}</i>`;
+      b.addEventListener('click', () => start(L));
+      g.appendChild(b);
+    }
+  }
+  $('levelsBtn').addEventListener('click', () => { renderLevels(); show('levelsOv'); const n = document.querySelector('.lv.next'); if (n) n.focus(); });
+  $('levelsBack').addEventListener('click', () => { refreshMenu(); show('menu'); });
   $('winShopBtn').addEventListener('click', () => openShop('win'));
   $('loseShopBtn').addEventListener('click', () => openShop('lose'));
   $('tabWep').addEventListener('click', () => { shopTab = 'weapons'; renderShop(); });
