@@ -2211,6 +2211,13 @@
         text(label, px(cx, y), y - 5, 20 * s, pal.ink, 'rgba(0,30,40,0.85)', 'serif');
         text(WEAPONS[t.w].name.toUpperCase(), px(cx, y), y + 10, 10 * s, '#e9fbff', 'rgba(0,30,40,0.85)', '"Barlow Condensed", sans-serif', 3);
       } else if (t.kind === 'skull') {
+        if (ln.open) { // a live threat rolling toward the squad: pulse and shout
+          const pulse = 0.5 + 0.5 * Math.sin(S.t * 12);
+          ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.red, px(cx, y), y, 130 * s, 0.35 + 0.35 * pulse); ctx.restore();
+          hexPath(cx, y, hw + 3, hh + 3); ctx.strokeStyle = `rgba(255,60,40,${0.5 + 0.5 * pulse})`; ctx.lineWidth = 2.5; ctx.stroke();
+          if (pulse > 0.3) text('SHOOT IT!', px(cx, y), y - hh - 12, 13 * s, '#ffffff', '#8a0a0a', 'Bungee, Impact, sans-serif', 4);
+          if (!t.warned) { t.warned = true; tone(520, 0.12, 'square', 0.05, -200); tone(520, 0.12, 'square', 0.05, -200, 0.18); }
+        }
         text('☠', px(cx, y) - 17 * s, y - 2, 19 * s, '#ff5a50', '#000', 'serif', 3);
         text(label, px(cx, y) + 9 * s, y - 3, 19 * s, pal.ink, '#000');
         const f = Math.max(0, t.hp) / t.maxHp;
