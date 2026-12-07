@@ -279,7 +279,7 @@
   //  Save data (coins, upgrades, campaign level) — optional, per browser
   // ════════════════════════════════════════════════════════════════════
   const SAVE_KEY = 'hordebreaker.v2';
-  const blank = () => ({ level: 1, best: 0, coins: 0, up: { dmg: 0, rate: 0, squad: 0, meteor: 0 }, owned: ['longbow'], equipped: 'longbow', stars: {}, tips: {} });
+  const blank = () => ({ level: 1, best: 0, coins: 0, up: { dmg: 0, rate: 0, squad: 0, meteor: 0 }, owned: ['longbow'], equipped: 'longbow', stars: {}, tips: {}, seenFac: {} });
   const RETIRED_PRICES = { blunderbuss: 350, baguette: 500, chicken: 900, bagpipes: 1500 };
   let save = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.up) return Object.assign(blank(), s); } catch {} return blank(); })();
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
@@ -1336,6 +1336,32 @@
     S.tip = Object.assign({ life: 4.5 }, TIPS[id]);
     tone(990, 0.1, 'sine', 0.05, 200);
   }
+  // First meeting with a horde type: a card introducing it.
+  const FAC_TRAIT = {
+    legion: 'Steady ranks behind shield walls.',
+    ghoul: 'Fast but fragile. Thin them early.',
+    knight: 'Slow, heavily armoured. Bring firepower.',
+    wraith: 'Floating spectres. Holy water hits them twice as hard.',
+  };
+  function drawFacCard() {
+    const c = S.facCard; if (!c || !running) return;
+    c.life -= 1 / 60; if (c.life <= 0) { S.facCard = null; return; }
+    const a = Math.min(1, c.life * 2, (4.2 - c.life) * 3), slide = (1 - Math.min(1, (4.2 - c.life) * 3)) * -40;
+    const x = W / 2, y = 250 + slide, w = 300, h = 110;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(16,10,22,0.92)'; ctx.strokeStyle = '#ffc23d'; ctx.lineWidth = 2;
+    rrect(ctx, x - w / 2, y - h / 2, w, h, 14); ctx.fill(); ctx.stroke();
+    const spr = SPRITES[c.fac + '_grunt'][((S.t * 4) | 0) % 2];
+    ctx.save(); ctx.translate(x - w / 2 + 52, y + 42); drawSprRaw(spr, 2.6); ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '700 11px "Barlow Condensed", sans-serif'; ctx.fillStyle = '#ffc23d'; ctx.fillText('NEW HORDE', x - w / 2 + 104, y - 30);
+    ctx.font = '19px Bungee, Impact, sans-serif'; ctx.fillStyle = '#f3eadb'; ctx.fillText(FACTIONS[c.fac].name.toUpperCase(), x - w / 2 + 104, y - 8);
+    ctx.font = '600 13px "Barlow Condensed", sans-serif'; ctx.fillStyle = '#d9cdbb';
+    const words = FAC_TRAIT[c.fac].split(' '), lines = [''];
+    for (const wd of words) { const t = (lines[lines.length - 1] + ' ' + wd).trim(); if (ctx.measureText(t).width > 176 && lines[lines.length - 1]) lines.push(wd); else lines[lines.length - 1] = t; }
+    lines.forEach((l, i) => ctx.fillText(l, x - w / 2 + 104, y + 16 + i * 15));
+    ctx.restore();
+  }
   function drawTip() {
     const t = S.tip; if (!t || t.life <= 0 || !running) return;
     const a = Math.min(1, t.life * 2, (4.5 - t.life) * 4), bob = Math.sin(S.t * 8) * 4;
@@ -1690,7 +1716,7 @@
     // danger: the horde is about to break the line, or the squad is nearly gone
     {
       let fy = -1e9; for (const e of S.enemies) if (!e.dead && !e.flee && e.y > fy) fy = e.y;
-      const near = clamp((fy - (LINE_Y - 140)) / 120, 0, 1), low = S.army < 12 ? 1 - S.army / 12 : 0;
+      const near = clamp((fy - (LINE_Y - 140)) / 120, 0, 1), low = S.army < 12 ? (1 - S.army / 12) * clamp((fy - 220) / 180, 0, 1) : 0; // a small squad only matters once the horde is close
       const target = live ? Math.max(near * 0.8, low) : 0;
       S.danger += (target - S.danger) * Math.min(1, dt * 4);
       S.beatT -= dt;
@@ -2893,6 +2919,7 @@
     if (S.flashSky > 0) { ctx.fillStyle = `rgba(230,210,255,${S.flashSky * 0.35})`; ctx.fillRect(0, 0, W, H); }
     drawHud();
     drawTip();
+    drawFacCard();
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -2933,6 +2960,8 @@
 
   function start(L) {
     level = L; newLevel(L); show(null); running = true; initAudio(); renderStash();
+    save.seenFac = save.seenFac || {};
+    if (!save.seenFac[S.fac]) { save.seenFac[S.fac] = 1; persist(); S.facCard = { fac: S.fac, life: 4.2 }; }
     S.banner = { text: FACTIONS[S.fac].name.toUpperCase() + (S.mix ? ' + ' + FACTIONS[S.fac2].name.split(' ')[0].toUpperCase() : ''), life: 2.6 };
   }
   // Pause: from the button, the Escape/P keys, or automatically when the page is hidden mid-level.
