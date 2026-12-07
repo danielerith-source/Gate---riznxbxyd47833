@@ -279,7 +279,7 @@
   //  Save data (coins, upgrades, campaign level) — optional, per browser
   // ════════════════════════════════════════════════════════════════════
   const SAVE_KEY = 'hordebreaker.v2';
-  const blank = () => ({ level: 1, best: 0, coins: 0, up: { dmg: 0, rate: 0, squad: 0, meteor: 0 }, owned: ['longbow'], equipped: 'longbow', stars: {} });
+  const blank = () => ({ level: 1, best: 0, coins: 0, up: { dmg: 0, rate: 0, squad: 0, meteor: 0 }, owned: ['longbow'], equipped: 'longbow', stars: {}, tips: {} });
   const RETIRED_PRICES = { blunderbuss: 350, baguette: 500, chicken: 900, bagpipes: 1500 };
   let save = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.up) return Object.assign(blank(), s); } catch {} return blank(); })();
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
@@ -1285,6 +1285,36 @@
 
   // Pickups go into a stash of up to three; the player chooses when to use them.
   const STASH_MAX = 3;
+  // One-time pointers that explain a feature the first time it matters.
+  const TIPS = {
+    stash: { text: 'Weapon stored! Tap it to use it', x: W - 46, y: H - 120, dir: 1 },
+    meteor: { text: 'Meteor ready: tap to strike', x: 44, y: H - 84, dir: 1 },
+    bomb: { text: 'Throw a bomb into the horde', x: 112, y: H - 84, dir: 1 },
+    arrows: { text: 'Red circles: arrows land there. Step aside!', x: W / 2, y: PLAYER_Y - 120, dir: 0 },
+  };
+  function tip(id) {
+    save.tips = save.tips || {};
+    if (save.tips[id] || !running || (S.tip && S.tip.life > 0)) return;
+    save.tips[id] = 1; persist();
+    S.tip = Object.assign({ life: 4.5 }, TIPS[id]);
+    tone(990, 0.1, 'sine', 0.05, 200);
+  }
+  function drawTip() {
+    const t = S.tip; if (!t || t.life <= 0 || !running) return;
+    const a = Math.min(1, t.life * 2, (4.5 - t.life) * 4), bob = Math.sin(S.t * 8) * 4;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.font = '700 13px "Barlow Condensed", sans-serif';
+    const w = ctx.measureText(t.text).width + 20, bx = clamp(t.x, w / 2 + 6, W - w / 2 - 6), by = t.dir ? t.y - 58 : t.y;
+    ctx.fillStyle = 'rgba(255,194,61,0.95)'; ctx.strokeStyle = '#1a1008'; ctx.lineWidth = 1.5;
+    rrect(ctx, bx - w / 2, by - 13, w, 26, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1a1008'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t.text, bx, by + 1);
+    if (t.dir) { // bouncing pointer down to the control
+      ctx.fillStyle = 'rgba(255,194,61,0.95)'; ctx.beginPath();
+      ctx.moveTo(t.x - 9, by + 18 + bob); ctx.lineTo(t.x + 9, by + 18 + bob); ctx.lineTo(t.x, by + 32 + bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function addStash(w) {
     if (S.stash.length >= STASH_MAX) S.stash.shift();
     S.stash.push(w);
@@ -1292,6 +1322,7 @@
     floatText(S.hx, PLAYER_Y - 104, 'stored: tap to use', '#f3eadb', 11);
     tone(880, 0.1, 'triangle', 0.06, 300); tone(1320, 0.12, 'triangle', 0.05, 0, 0.08);
     renderStash();
+    tip('stash');
   }
   function useStash(i) {
     if (!S || S.over || !running || !S.stash[i]) return;
@@ -1604,6 +1635,12 @@
     }
 
     if (live) updateBombs(dt);
+    if (S.tip) S.tip.life -= dt;
+    if (live) {
+      if (S.meteorCharge >= S.meteorNeed) tip('meteor');
+      if (S.t > 9 && S.bomb.charges > 0 && S.enemies.some(e => !e.dead && e.y > TARGET_Y + 40)) tip('bomb');
+      if (S.foeArrows.length) tip('arrows');
+    }
     if (S.comboT > 0) { S.comboT -= dt; if (S.comboT <= 0) S.combo = 0; }
     S.comboPop = Math.max(0, S.comboPop - dt * 6);
     // danger: the horde is about to break the line, or the squad is nearly gone
@@ -2791,6 +2828,7 @@
     }
     if (S.flashSky > 0) { ctx.fillStyle = `rgba(230,210,255,${S.flashSky * 0.35})`; ctx.fillRect(0, 0, W, H); }
     drawHud();
+    drawTip();
   }
 
   // ════════════════════════════════════════════════════════════════════
