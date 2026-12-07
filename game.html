@@ -337,6 +337,43 @@
     lose() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.28, 'sawtooth', 0.06, 0, i * 0.16)); },
     thunder() { noise(1.8, 0.12, 300, 0.3); },
   };
+  // ── Battle music: a quiet generated march in D minor that plays during levels ──
+  const MUSIC = { step: 0, next: 0, bpm: 96, bus: null };
+  const BASS = [38, 38, 41, 41, 36, 36, 33, 33]; // D2 D2 F2 F2 C2 C2 A1 A1, two steps each bar
+  const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+  function musicVoice(freq, t, dur, type, vol, slide = 0) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(MUSIC.bus); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function musicNoise(t, dur, vol, freq) {
+    const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+    src.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(MUSIC.bus); src.start(t, Math.random() * 0.5); src.stop(t + dur);
+  }
+  function tickMusic() {
+    if (!actx || !noiseBuf) return;
+    if (!MUSIC.bus) { MUSIC.bus = actx.createGain(); MUSIC.bus.gain.value = 0.55; MUSIC.bus.connect(actx.destination); }
+    MUSIC.bus.gain.setTargetAtTime(muted || !running ? 0 : 0.55, actx.currentTime, 0.15);
+    if (muted || !running || !S) { MUSIC.next = 0; return; }
+    const spb = 60 / MUSIC.bpm / 4; // sixteenth notes
+    if (MUSIC.next < actx.currentTime) MUSIC.next = actx.currentTime + 0.05;
+    const intense = (S.boss.alive && S.boss.y > TARGET_Y) || S.danger > 0.3;
+    while (MUSIC.next < actx.currentTime + 0.2) {
+      const t = MUSIC.next, st = MUSIC.step % 16, bar = Math.floor(MUSIC.step / 16) % 4;
+      if (st === 0 || st === 8) musicVoice(midi(BASS[bar * 2 + (st ? 1 : 0)]), t, spb * 7, 'sawtooth', 0.045);
+      if (st === 0 && bar === 0) musicVoice(midi(50), t, spb * 64, 'triangle', 0.02); // long drone
+      if (st === 0 || st === 6 || st === 10) musicVoice(110, t, 0.22, 'sine', 0.22, -70); // war drum
+      if (st === 4 || st === 12) musicNoise(t, 0.12, 0.06, 1200); // snare
+      if (intense && st % 2 === 0) musicNoise(t, 0.04, 0.025, 6000); // driving hi-hat when it matters
+      if (intense && (st === 3 || st === 11)) musicVoice(midi(62 + (bar === 2 ? 3 : 0)), t, spb * 2, 'square', 0.012);
+      MUSIC.step++; MUSIC.next += spb;
+    }
+  }
+
   function initAudio() {
     if (!actx) {
       try {
@@ -2836,6 +2873,7 @@
   // ════════════════════════════════════════════════════════════════════
   const meteorBtn = $('meteor'), bombBtn = $('bomb');
   let last = 0;
+  setInterval(tickMusic, 60);
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     watchFrameRate(dt);
@@ -2990,7 +3028,7 @@
   });
 
   // test hook for automated play-testing
-  window.__hb = { get S() { return S; }, start, save: () => save, get quality() { return quality; } };
+  window.__hb = { get S() { return S; }, start, save: () => save, get quality() { return quality; }, get musicStep() { return MUSIC.step; } };
 
   function boot() {
     refreshMenu();
