@@ -1263,8 +1263,10 @@
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU, x = clamp(b.x + Math.cos(a) * rnd(55, 85), MID[0] + 10, MID[1] - 10);
       const e = spawnEnemy(i % 3 === 0 && S.L >= 2 ? 'shield' : 'grunt', x, b.y - 25 + Math.sin(a) * rnd(55, 80), S.u, { k: GUARD_K, hpMul: 0.45, guard: true });
-      S.enemies.push(e); puff(e.x, e.y - 5, 1, 8);
+      e.rise = 0.7 + Math.random() * 0.35; // claws its way up out of the earth
+      S.enemies.push(e);
     }
+    S.shake = Math.max(S.shake, 8);
   }
 
   function openLane(ln) {
@@ -1493,6 +1495,10 @@
       if (e.dead) continue;
       e.flash = Math.max(0, e.flash - dt);
       if (e.kb) e.kb = Math.max(0, e.kb - dt * 30);
+      if (e.rise > 0) {
+        e.rise -= dt;
+        if (Math.random() < 0.5) S.parts.push({ x: e.x + rnd(-8, 8), y: e.y, vx: rnd(-50, 50), vy: rnd(-110, -40), life: 0.5, max: 0.5, color: Math.random() < 0.6 ? '#4a3a2c' : '#7a6650', size: rnd(2, 3.5) });
+      }
       if (e.hitT) e.hitT -= dt;
       if (e.dmgAcc) {
         e.numT = (e.numT || 0) - dt;
@@ -2148,7 +2154,18 @@
       if (e.fac === 'wraith' && !e.flee) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.violet, px(e.x, e.y), e.y - 14 * e.k * depth(e.y), 26 * e.k * depth(e.y), 0.35); ctx.restore(); ctx.globalAlpha = 0.86; }
       const f = ((S.t * 6 + e.ph) | 0) % 2;
       if (e.flee) { ctx.globalAlpha = clamp((e.y + 40) / 120, 0, 1); }
-      const ex = e.x + Math.sin(S.t * 4 + e.ph) * 0.8, ey = e.y - (e.kb || 0);
+      const ex = e.x + Math.sin(S.t * 4 + e.ph) * 0.8;
+      let ey = e.y - (e.kb || 0);
+      if (e.rise > 0) {
+        // rising from the ground: show only what is above the soil, with a dark hole beneath
+        const d = depth(e.y), sh = (spr[f].lh - spr[f].oy) * d * e.k, k = clamp(e.rise / 0.7, 0, 1);
+        ctx.fillStyle = 'rgba(20,14,10,0.75)'; ctx.beginPath(); ctx.ellipse(px(e.x, e.y), e.y + 1, 9 * d * e.k * 0.6, 3 * d * e.k * 0.6, 0, 0, TAU); ctx.fill();
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, e.y + 2); ctx.clip();
+        drawSpr(spr[f], ex, ey + sh * k, e.k);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        continue;
+      }
       drawSpr(spr[f], ex, ey, e.k);
       if (e.flash > 0.03) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (e.k > 2 ? 0.25 : 0.5); drawSpr(spr.white, ex, ey, e.k); ctx.globalAlpha = ga; }
       if (e.frozen > 0) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, e.frozen * 2) * 0.85; drawSpr(spr.ice, ex, ey, e.k); ctx.globalAlpha = ga; }
