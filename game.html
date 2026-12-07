@@ -75,6 +75,12 @@
   #shopOv { justify-content: flex-start; }
   #shopOv > :first-child { margin-top: auto; }
   #shopOv > :last-child { margin-bottom: auto; }
+  .stars { display: flex; gap: 10px; justify-content: center; font-size: 40px; line-height: 1; }
+  .stars span { color: rgba(243,234,219,0.18); text-shadow: 0 2px 0 #000; transform: scale(0.3); opacity: 0; animation: starIn 0.45s cubic-bezier(.3,1.6,.5,1) forwards; }
+  .stars span.on { color: var(--gold); text-shadow: 0 0 18px rgba(255,194,61,0.8), 0 2px 0 #6b3d00; }
+  .stars span:nth-child(2) { animation-delay: 0.3s; } .stars span:nth-child(3) { animation-delay: 0.6s; }
+  @keyframes starIn { to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .stars span { animation: none; transform: none; opacity: 1; } }
   .tabs { display: flex; gap: 6px; width: min(360px, 100%); }
   .tab { flex: 1; font-family: var(--display); font-size: 14px; padding: 8px; border-radius: 10px; cursor: pointer;
          color: var(--muted); background: var(--panel); border: 1px solid var(--line); }
@@ -180,6 +186,7 @@
     <div class="overlay" id="win" hidden>
       <div class="kicker">The Bone King falls</div>
       <div class="big" id="winTitle">LEVEL 1 CLEAR</div>
+      <div class="stars" id="winStars" aria-label="Rating"></div>
       <p class="rules" id="winStats"></p>
       <div class="coins" id="winCoins"></div>
       <div class="row">
@@ -257,7 +264,7 @@
   //  Save data (coins, upgrades, campaign level) — optional, per browser
   // ════════════════════════════════════════════════════════════════════
   const SAVE_KEY = 'hordebreaker.v2';
-  const blank = () => ({ level: 1, best: 0, coins: 0, up: { dmg: 0, rate: 0, squad: 0, meteor: 0 }, owned: ['longbow'], equipped: 'longbow' });
+  const blank = () => ({ level: 1, best: 0, coins: 0, up: { dmg: 0, rate: 0, squad: 0, meteor: 0 }, owned: ['longbow'], equipped: 'longbow', stars: {} });
   const RETIRED_PRICES = { blunderbuss: 350, baguette: 500, chicken: 900, bagpipes: 1500 };
   let save = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.up) return Object.assign(blank(), s); } catch {} return blank(); })();
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
@@ -2805,7 +2812,13 @@
     running = false;
     if (S.result === 'win') {
       $('winTitle').textContent = `LEVEL ${S.L} CLEAR`;
-      $('winStats').textContent = `${S.army} soldiers left standing. Peak squad ${S.peak}. ${S.kills} skeletons shattered.`;
+      // star rating: a win, half the peak squad kept, or almost all of it kept
+      const kept = S.peak > 0 ? S.army / S.peak : 0, stars = 1 + (kept >= 0.5 ? 1 : 0) + (kept >= 0.85 ? 1 : 0);
+      const prev = (save.stars || {})[S.L] || 0;
+      save.stars = save.stars || {}; save.stars[S.L] = Math.max(prev, stars); persist();
+      $('winStars').innerHTML = [1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}">★</span>`).join('');
+      [1, 2, 3].forEach(i => { if (i <= stars) setTimeout(() => tone(660 + i * 220, 0.18, 'triangle', 0.07, 200), 150 + i * 300); });
+      $('winStats').textContent = `${S.army} of your peak ${S.peak} soldiers left standing (${Math.round(kept * 100)}%). ${S.kills} skeletons shattered.` + (stars > prev && prev ? ' New best rating!' : '');
       const afford = Object.keys(MAIN).filter(id => !save.owned.includes(id) && save.coins >= MAIN[id].price).map(id => MAIN[id].name);
       $('winCoins').innerHTML = `<span class="coin"></span>+${S.coins} gold` + (afford.length ? `<br><span style="font-size:14px;color:#f3eadb">You can now afford: ${afford[afford.length - 1]}</span>` : '');
       show('win'); $('nextBtn').focus();
@@ -2857,7 +2870,8 @@
   function openShop(from) { shopReturn = from; renderShop(); show('shopOv'); $('shopBack').focus(); }
   function refreshMenu() {
     $('playBtn').textContent = save.level > 1 ? `PLAY LEVEL ${save.level}` : 'PLAY';
-    $('menuInfo').innerHTML = `<span class="coins" style="font-size:15px"><span class="coin"></span>${save.coins}</span>${save.best ? ` &nbsp;·&nbsp; Best: level ${save.best}` : ''}`;
+    const totalStars = Object.values(save.stars || {}).reduce((a, b) => a + b, 0);
+    $('menuInfo').innerHTML = `<span class="coins" style="font-size:15px"><span class="coin"></span>${save.coins}</span>${save.best ? ` &nbsp;·&nbsp; Best: level ${save.best}` : ''}${totalStars ? ` &nbsp;·&nbsp; <span style="color:#ffc23d">★</span> ${totalStars}` : ''}`;
     $('resetBtn').hidden = save.level <= 1;
   }
 
