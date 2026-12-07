@@ -1574,7 +1574,14 @@
       }
       if (e.kind === 'giant' && !e.flee) {
         if (!e.announced && e.y > 40) { e.announced = true; S.banner = { text: 'A BONE COLOSSUS RISES', life: 2.2 }; sfx.warn(); setTimeout(() => say(e, pickLine('giant'), 2.6), 900); }
-        if (e.y > 0 && Math.sin(S.t * 5 + e.ph) > 0.96) { S.shake = Math.max(S.shake, 3); if (canPlay('stomp', 350)) tone(60, 0.15, 'sine', 0.12, -15); }
+        if (e.y > 0 && Math.sin(S.t * 5 + e.ph) > 0.96) {
+          S.shake = Math.max(S.shake, 3);
+          if (canPlay('stomp', 350)) {
+            tone(60, 0.15, 'sine', 0.12, -15);
+            S.booms.push({ x: e.x, y: e.y + 2, r: 95, life: 0.6, max: 0.6, color: 'dust' });
+            for (let i = 0; i < 10; i++) { const a = rnd(0, TAU); S.parts.push({ x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 6, vx: Math.cos(a) * rnd(60, 120), vy: Math.sin(a) * 25 - rnd(10, 40), life: 0.6, max: 0.6, color: 'rgba(130,118,104,0.7)', size: rnd(3, 5) }); }
+          }
+        }
       }
       if (e.flee) { e.y -= 150 * dt; continue; }
       if (e.frozen > 0) { e.frozen -= dt; continue; }
@@ -2706,7 +2713,12 @@
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const b of S.booms) {
       const k = 1 - b.life / b.max, x = px(b.x, b.y);
-      if (b.color === 'ring') {
+      if (b.color === 'dust') {
+        ctx.save(); ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = `rgba(200,186,165,${0.95 * (1 - k)})`; ctx.lineWidth = 8 * (1 - k) + 2;
+        ctx.beginPath(); ctx.ellipse(x, b.y, b.r * k, b.r * k * 0.32, 0, 0, TAU); ctx.stroke();
+        ctx.restore();
+      } else if (b.color === 'ring') {
         ctx.strokeStyle = `rgba(255,170,90,${1 - k})`; ctx.lineWidth = 4 * (1 - k) + 1;
         ctx.beginPath(); ctx.ellipse(x, b.y, b.r * k, b.r * k * 0.4, 0, 0, TAU); ctx.stroke();
       } else {
