@@ -1088,7 +1088,7 @@
       const a = Math.random() * TAU, v = spd * rnd(0.3, 1.1);
       S.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: life * rnd(0.6, 1.1), max: life, color, size });
     }
-    if (S.parts.length > 700) S.parts.splice(0, S.parts.length - 700);
+    const cap = quality >= 1 ? 700 : 280; if (S.parts.length > cap) S.parts.splice(0, S.parts.length - cap);
   }
   function puff(x, y, n = 3, size = 10) {
     for (let i = 0; i < n; i++) S.smoke.push({ x: x + rnd(-6, 6), y: y + rnd(-6, 6), r: size * rnd(0.6, 1.2), vx: rnd(-15, 15), vy: rnd(-30, -10), life: rnd(0.8, 1.4), max: 1.4 });
@@ -2740,7 +2740,14 @@
   // Cheap bloom: a quarter-size copy of the frame, blurred and added back on top.
   const bloom = document.createElement('canvas'); bloom.width = Math.round(W * SCALE / 4); bloom.height = Math.round(H * SCALE / 4);
   const bg = bloom.getContext('2d');
-  const BLOOM = 'filter' in ctx;
+  // Quality steps down automatically if the device can't keep up: 2 = full, 1 = no bloom, 0 = also fewer particles and no fog.
+  let quality = 'filter' in ctx ? 2 : 1, slowT = 0, frameAvg = 1 / 60;
+  function watchFrameRate(realDt) {
+    if (!running || !S || S.over) { slowT = 0; return; }
+    frameAvg += (realDt - frameAvg) * 0.05;
+    if (frameAvg > 1 / 42) slowT += realDt; else slowT = Math.max(0, slowT - realDt * 0.5);
+    if (slowT > 2.5 && quality > 0) { quality--; slowT = 0; frameAvg = 1 / 60; }
+  }
   function draw() {
     ctx.save();
     if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake, rnd(-1, 1) * S.shake);
@@ -2764,9 +2771,9 @@
     drawFx();
     drawBanter();
     drawMeteor();
-    drawFog();
+    if (quality >= 1) drawFog();
     ctx.restore();
-    if (BLOOM) {
+    if (quality >= 2) {
       bg.clearRect(0, 0, bloom.width, bloom.height);
       bg.drawImage(cv, 0, 0, bloom.width, bloom.height);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.32; ctx.filter = 'blur(5px) brightness(1.1)';
@@ -2793,6 +2800,7 @@
   let last = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    watchFrameRate(dt);
     if (S) {
       let sdt = dt;
       if (S.slowmo > 0) { S.slowmo -= dt; sdt = dt * 0.35; }
@@ -2944,7 +2952,7 @@
   });
 
   // test hook for automated play-testing
-  window.__hb = { get S() { return S; }, start, save: () => save };
+  window.__hb = { get S() { return S; }, start, save: () => save, get quality() { return quality; } };
 
   function boot() {
     refreshMenu();
