@@ -1281,6 +1281,7 @@
   function hitBoss(d) {
     const b = S.boss; if (!b.alive || S.over) return;
     if (S.guardCount >= GUARD_MIN && b.mode === 'march') d *= 0.25;
+    d *= 1 + crackLevel(b) * 2.5; // cracked armour: up to 3.5x damage
     b.hp -= d; b.flash = 0.06; b.dmgAcc = (b.dmgAcc || 0) + d;
     if (b.phase === 0 && b.hp < b.maxHp * 0.66) { b.phase = 1; summon(); }
     if (b.phase === 1 && b.hp < b.maxHp * 0.33) { b.phase = 2; summon(); }
@@ -1658,7 +1659,11 @@
       b.mode = 'attack'; b.y = STOP_Y; b.slam = null; b.swingT = 0.6;
       S.banner = { text: 'THE BONE KING RAISES HIS AXE', life: 2.2 }; sfx.warn(); say(S.bossVoice, 'Hold still. This won\'t hurt. Much.', 2.6);
     }
-    if (b.alive && live && b.mode === 'attack') updateSwing(b, dt);
+    if (b.alive && live && b.mode === 'attack') {
+      updateSwing(b, dt);
+      b.attackT = (b.attackT || 0) + dt;
+      if (b.attackT > 15 && !b.cracked) { b.cracked = true; S.banner = { text: 'HIS ARMOUR CRACKS', life: 2.2 }; sfx.boom(); say(S.bossVoice, 'No... my armour!', 2.4); }
+    }
     if (b.alive && live && b.mode === 'march') {
       b.y += sp; b.sway += dt;
       if (b.y > 40) {
@@ -1782,6 +1787,9 @@
   // The warlord's axe: wind up (telegraphed), strike, recover. A strike on the hero ends the level.
   const STRIKE = 0.16, RECOVER = 0.75;
   let WIND = 1.05; // shortens as the warlord grows enraged
+  // After 15s planted at the line the Bone King's armour starts to crack, so every fight reaches an end.
+  const crackLevel = b => clamp(((b.attackT || 0) - 15) / 25, 0, 1);
+
   function updateSwing(b, dt) {
     if (!b.swing) {
       b.swingT -= dt;
@@ -2325,6 +2333,20 @@
     drawSpr(spr[b.mode === 'attack' ? 0 : ((S.t * 3) | 0) % 2], x, y, BOSS_K);
     if (b.flash > 0) { ctx.globalAlpha = 0.4; drawSpr(spr.white, x, y, BOSS_K); ctx.globalAlpha = 1; }
     if (!behind) drawAxe(b, x, y);
+    const cl = crackLevel(b);
+    if (cl > 0) { // glowing cracks spreading across his armour
+      const s = depth(y) * BOSS_K * 3.4, cx = px(x, y), n = 3 + Math.floor(cl * 9);
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const glow = 0.6 + 0.4 * Math.sin(S.t * 10);
+      for (let i = 0; i < n; i++) {
+        const ox = ((i * 37) % 13 - 6.5) * s * 0.7, oy = -(6 + (i * 23) % 14) * s;
+        const path = () => { ctx.beginPath(); ctx.moveTo(cx + ox, y + oy); ctx.lineTo(cx + ox + 2 * s, y + oy + 1.6 * s); ctx.lineTo(cx + ox + 1 * s, y + oy + 3.2 * s); ctx.lineTo(cx + ox + 2.6 * s, y + oy + 4.6 * s); };
+        path(); ctx.strokeStyle = `rgba(125,255,168,${0.55 * glow})`; ctx.lineWidth = 6; ctx.stroke();
+        path(); ctx.strokeStyle = '#120a10'; ctx.lineWidth = 2.6; ctx.stroke();
+        path(); ctx.strokeStyle = `rgba(200,255,220,${glow})`; ctx.lineWidth = 0.9; ctx.stroke();
+      }
+      ctx.restore();
+    }
     const s = depth(Math.max(0, y)) * BOSS_K, sx = px(x, y), by = y - 112 * s;
     if (S.guardCount >= GUARD_MIN && b.mode === 'march' && y > 0) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
