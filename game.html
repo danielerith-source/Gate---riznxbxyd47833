@@ -2610,7 +2610,22 @@
     }
   }
 
+  // While a stashed weapon is active, a ring in its colour circles the squad and runs down with its timer.
+  function drawWeaponAura() {
+    if (!isPickup(S.weapon) || S.over) return;
+    const def = WEAPONS[S.weapon], frac = clamp(S.weaponT / WEAPON_TIME, 0, 1), x = px(S.hx, PLAYER_Y + 24), y = PLAYER_Y + 24;
+    const rx = formationHalf() + 22, ry = rx * 0.34, warn = frac < 0.25 && Math.sin(S.t * 18) > 0;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = def.color; ctx.globalAlpha = 0.22; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = warn ? 0.35 : 0.95; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + TAU * frac); ctx.stroke();
+    ctx.restore();
+  }
+
   function drawSquad() {
+    drawWeaponAura();
     drawFallen();
     const n = shooterCount();
     for (let k = n - 1; k >= 1; k--) {
@@ -2624,7 +2639,7 @@
     }
     for (const r of S.runners) drawSpr(SPRITES.ally[(r.f | 0) % 2], r.x, r.y, 0.9);
     // hero glow + sprite
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.blue, px(S.hx, PLAYER_Y), PLAYER_Y - 28, 120, 0.4); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(isPickup(S.weapon) ? (S.weapon === 'fire' ? GLOW.fire : S.weapon === 'ballista' ? GLOW.white : GLOW.cyan) : GLOW.blue, px(S.hx, PLAYER_Y), PLAYER_Y - 28, 120, isPickup(S.weapon) ? 0.6 : 0.4); ctx.restore();
     const hs = S.t - (S.slotFire[0] || -9);
     drawSpr(SPRITES.hero[((S.t * 5) | 0) % 2], S.hx, PLAYER_Y + 2 + (hs < 0.1 ? 2 * (1 - hs / 0.1) : 0));
     { // a gleam travelling up the hero's sword every couple of seconds
