@@ -271,8 +271,8 @@
   ctx.scale(SCALE, SCALE);
   const $ = id => document.getElementById(id);
 
-  // Perspective: the road narrows toward the top of the screen.
-  const depth = y => 0.82 + 0.18 * clamp(y / H, 0, 1);
+  // Perspective: the road narrows toward the top of the screen, as if looking down the track.
+  const depth = y => { const t = clamp(y / H, 0, 1); return 0.6 + 0.4 * Math.pow(t, 0.8); };
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
 
   // ════════════════════════════════════════════════════════════════════
