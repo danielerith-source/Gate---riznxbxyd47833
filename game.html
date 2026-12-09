@@ -272,7 +272,7 @@
   const $ = id => document.getElementById(id);
 
   // Perspective: the road narrows toward the top of the screen, as if looking down the track.
-  const depth = y => { const t = clamp(y / H, 0, 1); return 0.6 + 0.4 * Math.pow(t, 0.8); };
+  const depth = y => { const t = clamp(y / H, 0, 1); return 0.45 + 0.55 * Math.pow(t, 0.75); };
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
   const farBoost = y => 1 + 0.3 * (1 - clamp(y / H, 0, 1));
@@ -958,7 +958,7 @@
     shield: { hp: 2.5, r: 7, contact: 2, coin: 2 },
     archer: { hp: 1.2, r: 6, contact: 1, coin: 2 },
     brute: { hp: 18, r: 12, contact: 6, coin: 10 },
-    bomber: { hp: 2, r: 6, contact: 4, coin: 3 },
+    bomber: { hp: 2, r: 6, contact: 3, coin: 3 },
     giant: { hp: 45, r: 13, contact: 12, coin: 25 },
   };
   const UNIT_WORTH = 3; // each on-screen raider stands for a squad of three
@@ -1026,7 +1026,7 @@
         if (clear.some(([cx, cy, rx, ry]) => Math.abs(x - cx) < rx && Math.abs(y - cy) < ry)) continue;
         let kind = 'grunt';
         const q = Math.random();
-        if (L >= 4 && r >= 3 && r < 7 && q < 0.08) kind = 'bomber';
+        if (L >= 5 && r >= 3 && r < 7 && q < 0.08) kind = 'bomber';
         else if (L >= 2 && r < 2 && q < 0.4) kind = 'shield';
         else if (L >= 2 && r >= 3 && q < Math.min(0.12, 0.03 + 0.015 * L)) kind = 'archer';
         else if (q < 0.06 && L >= 2) kind = 'shield';
@@ -1058,7 +1058,7 @@
       fireAcc: 0, shooterIdx: 0, zapT: 0, cracks: [], deathBy: null,
       weapon: baseWeapon(), weaponT: 0, hose: null,
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
-      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, combo: 0, comboT: 0, comboPop: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], lock: null, lockT: 0, bossVoice: { isBoss: true, x: 0, y: 0 },
+      bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, combo: 0, comboT: 0, comboPop: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
       speed: 12 + 0.6 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
@@ -1615,7 +1615,7 @@
       }
       if (e.flee) { e.y -= 150 * dt; continue; }
       if (e.frozen > 0) { e.frozen -= dt; continue; }
-      e.y += (e.kind === 'bomber' && e.y > -10 ? sp * 2.6 : sp) * e.spd;
+      e.y += (e.kind === 'bomber' && e.y > -10 ? sp * 1.8 : sp) * e.spd;
       if (!live) continue;
       if (e.kind === 'archer' && e.y > 30 && e.y < PLAYER_Y - 140) {
         e.shootT -= dt;
@@ -1855,10 +1855,7 @@
       const RATE = { fire: 0.2, ballista: 0.33, triple: 0.6, crossbow: 1.9, garlic: 0.22 };
       S.fireAcc += dt * BASE_RATE * rateMult * (RATE[w] || 1) * n;
     }
-    S.lockT = (S.lockT || 0) - dt;
-    if (S.lockT <= 0 || !S.lock || S.lock.dead || (S.lock.isBoss && !S.boss.alive)) { S.lock = pickLock(); S.lockT = 0.25; }
     let guard = 0;
-    const firstShot = S.shots.length;
     while (S.fireAcc >= 1 && guard++ < 60) {
       S.fireAcc -= 1;
       const k = S.shooterIdx++ % n, [dx, dy] = slot(k);
@@ -1873,34 +1870,8 @@
       else S.shots.push({ k: 'arrow', x, y, vx: 0, vy: -ARROW_SPEED, dmg: per });
       sfx.shot();
     }
-    // curve the new volley into the locked target and the soldiers packed around it
-    if (S.lock) {
-      const near = S.lock.isBoss ? [] : buckets.flat().filter(e => !e.dead && Math.abs(e.x - S.lock.x) < 34 && Math.abs(e.y - S.lock.y) < 40);
-      for (let i = firstShot; i < S.shots.length; i++) {
-        const sh = S.shots[i];
-        if (sh.k === 'bolt' || w === 'triple') continue;
-        aimAt(sh, near.length && Math.random() < 0.45 ? near[(Math.random() * near.length) | 0] : S.lock, 3);
-      }
-    }
   }
 
-  function pickLock() {
-    if (laneUnderHero()) return null; // aiming at a crypt seal: shoot straight
-    let best = null, bs = -1e9;
-    for (const e of S.enemies) {
-      if (e.dead || e.flee || e.y < TARGET_Y + 4 || e.y > PLAYER_Y - 30) continue;
-      const dx = Math.abs(e.x - S.hx); if (dx > 150) continue;
-      const score = e.y - dx * 1.4 + (e.kind === 'giant' || e.kind === 'brute' ? 30 : 0) + (e.kind === 'bomber' ? 60 : 0);
-      if (score > bs) { bs = score; best = e; }
-    }
-    if (!best && S.boss.alive && S.boss.y > TARGET_Y + 40 && Math.abs(S.boss.x - S.hx) < 170) return S.bossVoice;
-    return best;
-  }
-  function aimAt(shot, tgt, spread) {
-    const tx = tgt.isBoss ? S.boss.x : tgt.x + rnd(-spread, spread), ty = (tgt.isBoss ? S.boss.y - 60 : tgt.y - 10 * (tgt.k || 1));
-    const sp = Math.hypot(shot.vx, shot.vy), dx = tx - shot.x, dy = ty - shot.y, d = Math.hypot(dx, dy) || 1;
-    shot.vx = dx / d * sp; shot.vy = dy / d * sp; shot.tgt = tgt;
-  }
 
   function laneUnderHero() { return S.lanes.find(l => S.hx >= l.x0 - 4 && S.hx <= l.x1 + 4 && !l.open && !l.done); }
   function sprayHose(dmg) {
@@ -1992,12 +1963,6 @@
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.k === 'pot') { s.spin += dt * 12; if (Math.random() < 0.6) S.parts.push({ x: s.x + rnd(-2, 2), y: s.y + 8, vx: rnd(-14, 14), vy: 40, life: 0.35, max: 0.35, color: Math.random() < 0.5 ? '#ff9a3d' : '#ffd27a', size: 2 }); if (Math.random() < 0.15) S.smoke.push({ x: s.x, y: s.y + 10, r: 3, vx: rnd(-6, 6), vy: 10, life: 0.6, max: 0.6 }); }
       if (s.k === 'garlic') s.spin += dt * 14;
-      if (s.tgt && !(s.tgt.dead) && !(s.tgt.isBoss && !S.boss.alive)) {
-        const t = s.tgt, tx = t.isBoss ? S.boss.x : t.x, ty = t.isBoss ? S.boss.y - 60 : t.y - 10 * (t.k || 1);
-        const sp = Math.hypot(s.vx, s.vy), dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
-        const turn = Math.min(1, dt * 9);
-        s.vx += (dx / d * sp - s.vx) * turn; s.vy += (dy / d * sp - s.vy) * turn;
-      }
       if (s.k === 'garlic' && Math.random() < 0.3) S.parts.push({ x: s.x, y: s.y + 6, vx: rnd(-10, 10), vy: 20, life: 0.4, max: 0.4, color: '#c8f08a', size: 2.5 });
       let dead = s.y < -30 || s.x < -10 || s.x > W + 10;
       // vault gates & skull tiles
@@ -2509,19 +2474,6 @@
       ctx.restore();
     }
   }
-  function drawLock() {
-    const t = S.lock; if (!t || S.over || (t.isBoss && !S.boss.alive)) return;
-    const isB = t.isBoss, x = isB ? S.boss.x : t.x, y = isB ? S.boss.y - 70 : t.y - 12 * (t.k || 1);
-    const d = depth(y), r = (isB ? 46 : 10 + 6 * (t.k || 1)) * d, sx = px(x, y), spin = S.t * 2.2, pulse = 1 + 0.08 * Math.sin(S.t * 10);
-    ctx.save(); ctx.translate(sx, y); ctx.rotate(spin); ctx.scale(pulse, pulse);
-    ctx.strokeStyle = 'rgba(255,70,50,0.95)'; ctx.lineWidth = 2.2; ctx.shadowColor = '#ff3b30'; ctx.shadowBlur = 8;
-    for (let i = 0; i < 4; i++) {
-      ctx.rotate(Math.PI / 2);
-      ctx.beginPath(); ctx.moveTo(r, r * 0.45); ctx.lineTo(r, r); ctx.lineTo(r * 0.45, r); ctx.stroke();
-    }
-    ctx.restore();
-    ctx.fillStyle = 'rgba(255,70,50,0.9)'; ctx.beginPath(); ctx.arc(sx, y, 1.8, 0, TAU); ctx.fill();
-  }
 
   function drawSlam() {
     const sl = S.boss.slam; if (!sl) return;
@@ -2949,7 +2901,6 @@
     drawEnemies();
     drawDebris();
     drawKingFall();
-    drawLock();
     drawShots();
     drawHose();
     drawSquad();
