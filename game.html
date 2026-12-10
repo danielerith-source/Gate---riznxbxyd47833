@@ -266,14 +266,24 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const cv = document.getElementById('c');
-  const ctx = cv.getContext('2d');
+  const mainCtx = cv.getContext('2d');
+  let ctx = mainCtx; // drawing target: the world layer while the field is drawn, then the screen
   cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
   ctx.scale(SCALE, SCALE);
+  // The battlefield is drawn flat onto this layer, then squeezed onto the screen so the far end recedes.
+  const world = document.createElement('canvas'); world.width = cv.width; world.height = cv.height;
+  const worldCtx = world.getContext('2d');
   const $ = id => document.getElementById(id);
 
   // Perspective: the road narrows toward the top of the screen, as if looking down the track.
   const depth = y => { const t = clamp(y / H, 0, 1); return 0.45 + 0.55 * Math.pow(t, 0.75); };
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
+  // Vertical perspective: the far end of the track is squeezed toward the horizon (screen = warp(world)).
+  const warpF = t => 0.45 * t + 0.85 * t * t - 0.3 * t * t * t;
+  const warpSlope = y => { const t = clamp(y / H, 0, 1); return 0.45 + 1.7 * t - 0.9 * t * t; };
+  const warpY = y => y < 0 ? y * 0.45 : H * warpF(Math.min(1, y / H));
+  const WARP_INV = new Float32Array(H + 1);
+  for (let ys = 0; ys <= H; ys++) { let lo = 0, hi = H; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (warpY(m) < ys) lo = m; else hi = m; } WARP_INV[ys] = (lo + hi) / 2; }
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
   const farBoost = y => 1 + 0.3 * (1 - clamp(y / H, 0, 1));
 
@@ -732,6 +742,7 @@
     bakeKind(fac + '_' + kind, o, k);
   }
   bakeKind('boss', Object.assign({}, FOE, { armor: true, greaves: true, metal: '#8a6d4a', weapon: 'none', shield: true, shieldColor: '#2a1238', shieldLight: '#7a4a9a', shieldEmblem: 'skull', cape: '#3a1450', crown: true, cloth: '#3a1450', glowChest: 'rgba(125,255,168,0.9)' }), 3.4);
+  bakeKind('champion', Object.assign({}, ALLY, { cloth: '#d8e2ee', light: '#ffffff', dark: '#6f7f96', armor: true, metal: '#ffd77a', weapon: 'bow', cape: '#2a6fd0', plume: '#ffc23d', quiver: true }), 3.0);
   bakeKind('ally', Object.assign({}, ALLY, { weapon: 'bow', plume: '#e8f4ff', shieldEmblem: 'star' }), 1.45);
   bakeKind('hero', Object.assign({}, ALLY, { cloth: '#3aa0ff', armor: true, metal: '#dfe8f2', weapon: 'sword', shield: true, shieldColor: '#0d4fa8', shieldLight: '#6fc0ff', shieldEmblem: 'star', cape: '#123d8a', plume: '#ffc23d', quiver: false }), 2.8);
 
@@ -971,12 +982,12 @@
     const p = Math.pow(L, 1.3);
     const big = [
       { hp: Math.round(300 * p / 10) * 10 - 1, tiles: Array.from({ length: 5 }, () => tAdd(Math.round(55 * Math.pow(L, 1.15)))) },
-      { hp: Math.round(1000 * p / 10) * 10 - 1, tiles: [tAdd(Math.round(140 * Math.pow(L, 1.15))), tAdd(Math.round(140 * Math.pow(L, 1.15))), tWep(L >= 3 ? 'storm' : 'ballista'), tAdd(Math.round(140 * Math.pow(L, 1.15))), tMul(2)] },
+      { hp: Math.round(1000 * p / 10) * 10 - 1, reward: { kind: 'champion' }, tiles: [tAdd(Math.round(140 * Math.pow(L, 1.15))), tAdd(Math.round(140 * Math.pow(L, 1.15))), tWep(L >= 3 ? 'storm' : 'ballista'), tAdd(Math.round(140 * Math.pow(L, 1.15))), tMul(2)] },
     ];
     const smallAdd = 1 + L;
     const small = [
       { hp: 2 + (L - 1) * 3, tiles: Array.from({ length: 10 }, () => tAdd(smallAdd)) },
-      { hp: Math.round(30 * p), tiles: [tAdd(3 + 2 * L), tAdd(3 + 2 * L), tWep('triple'), tAdd(3 + 2 * L), ...(L >= 2 ? [tSkull(5 * L, 12 * L)] : []), tAdd(3 + 2 * L), tMul(2)] },
+      { hp: Math.round(30 * p), reward: { kind: 'weapon', w: ['triple', 'ballista', 'fire', 'storm'][(L - 1) % 4] }, tiles: [tAdd(3 + 2 * L), tAdd(3 + 2 * L), tAdd(3 + 2 * L), ...(L >= 2 ? [tSkull(5 * L, 12 * L)] : []), tAdd(3 + 2 * L), tMul(2)] },
       { hp: Math.round(140 * p), tiles: [tAdd(8 + 4 * L), ...(L >= 2 ? [tSkull(8 * L, 30 * L)] : []), tWep('fire'), tAdd(8 + 4 * L), ...(L >= 3 ? [tSkull(10 * L, 45 * L)] : []), tAdd(8 + 4 * L), tMul(2)] },
     ];
     return L % 2 === 1 ? [big, small] : [small, big];
@@ -1218,7 +1229,7 @@
       const w = b.who, isBoss = w.isBoss;
       const wx = isBoss ? S.boss.x : w.x, wy = isBoss ? S.boss.y : w.y;
       const d = depth(wy), k = isBoss ? BOSS_K * 3.4 : (w.k || 1.75) * (w.kind === 'giant' ? 3.2 : w.kind === 'brute' ? 1.9 : 1);
-      const ax = px(wx, wy), ay = wy - 30 * k * d;
+      const ax = px(wx, wy), ay = warpY(wy - 30 * k * d / warpSlope(wy));
       // wrap to two lines at most
       const words = b.text.split(' '), lines = ['']; 
       for (const word of words) { const t = (lines[lines.length - 1] + ' ' + word).trim(); if (ctx.measureText(t).width > 118 && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = t; }
@@ -1322,6 +1333,13 @@
     S.booms.push({ x: cx, y: BARRIER_Y + 14, r: 70, life: 0.55, max: 0.55, color: 'ring' });
     floatText(cx, BARRIER_Y - 6, 'SEAL BROKEN', '#e6d6ff', 18);
     sfx.open();
+    const rw = ln.vaults[ln.vi] && ln.vaults[ln.vi].reward;
+    if (rw && rw.kind === 'weapon') { addStash(rw.w, 30); burst(cx, BARRIER_Y - 30, WEAPONS[rw.w].color, 30, 200); }
+    if (rw && rw.kind === 'champion' && !S.champion) {
+      S.champion = { x: cx, y: BARRIER_Y, fireT: 0.6, appear: 1, f: 0 };
+      S.banner = { text: 'THE CHAMPION AWAKENS', life: 2.4 };
+      burst(cx, BARRIER_Y - 40, '#cfe9ff', 40, 240, 1, 3); sfx.win();
+    }
   }
 
   // Pickups go into a stash of up to three; the player chooses when to use them.
@@ -1382,9 +1400,9 @@
     ctx.restore();
   }
 
-  function addStash(w) {
+  function addStash(w, dur = WEAPON_TIME) {
     if (S.stash.length >= STASH_MAX) S.stash.shift();
-    S.stash.push(w);
+    S.stash.push({ w, dur });
     floatText(S.hx, PLAYER_Y - 120, '+ ' + WEAPONS[w].name.toUpperCase(), WEAPONS[w].color, 15);
     floatText(S.hx, PLAYER_Y - 104, 'stored: tap to use', '#f3eadb', 11);
     tone(880, 0.1, 'triangle', 0.06, 300); tone(1320, 0.12, 'triangle', 0.05, 0, 0.08);
@@ -1393,25 +1411,25 @@
   }
   function useStash(i) {
     if (!S || S.over || !running || !S.stash[i]) return;
-    const w = S.stash.splice(i, 1)[0];
-    equip(w); burst(S.hx, PLAYER_Y - 40, WEAPONS[w].color, 24, 180);
+    const it = S.stash.splice(i, 1)[0], w = it.w;
+    equip(w, it.dur); burst(S.hx, PLAYER_Y - 40, WEAPONS[w].color, 24, 180);
     renderStash();
   }
   function renderStash() {
     const box = $('stash'); box.innerHTML = '';
-    S.stash.forEach((w, i) => {
-      const def = WEAPONS[w], b = document.createElement('button');
+    S.stash.forEach((it, i) => {
+      const def = WEAPONS[it.w], b = document.createElement('button');
       b.className = 'stashBtn'; b.style.setProperty('--c', def.color);
       b.setAttribute('aria-label', 'Use ' + def.name);
-      b.innerHTML = `<i>${def.glyph}</i><b>${def.name.toUpperCase()}</b><em>USE · ${i + 1}</em>`;
+      b.innerHTML = `<i>${def.glyph}</i><b>${def.name.toUpperCase()}</b><em>${it.dur > WEAPON_TIME ? it.dur + 'S · ' : ''}USE · ${i + 1}</em>`;
       b.addEventListener('pointerdown', e => e.stopPropagation());
       b.addEventListener('click', () => useStash(i));
       box.appendChild(b);
     });
   }
 
-  function equip(w) {
-    if (S.weapon === w) S.weaponT += WEAPON_TIME; else { S.weapon = w; S.weaponT = WEAPON_TIME; }
+  function equip(w, dur = WEAPON_TIME) {
+    if (S.weapon === w) { S.weaponT += dur; S.weaponMax = Math.max(S.weaponMax || 0, S.weaponT); } else { S.weapon = w; S.weaponT = dur; S.weaponMax = dur; }
     floatText(S.hx, PLAYER_Y - 60, WEAPONS[w].name.toUpperCase() + '!', WEAPONS[w].color, 20);
     sfx.weapon();
   }
@@ -1713,6 +1731,7 @@
     }
 
     if (live) updateBombs(dt);
+    updateChampion(dt);
     if (S.tip) S.tip.life -= dt;
     if (live) {
       if (S.meteorCharge >= S.meteorNeed) tip('meteor');
@@ -2071,8 +2090,8 @@
   //  Drawing
   // ════════════════════════════════════════════════════════════════════
   function drawSpr(spr, x, y, k = 1) {
-    const s = depth(y) * k, w = spr.lw * s, h = spr.lh * s;
-    ctx.drawImage(spr, px(x, y) - w / 2, y - (spr.lh - spr.oy) * s, w, h);
+    const s = depth(y) * k, v = s / warpSlope(y), w = spr.lw * s, h = spr.lh * v;
+    ctx.drawImage(spr, px(x, y) - w / 2, y - (spr.lh - spr.oy) * v, w, h);
   }
   function quad(x0, y0, x1, y1, fill) {
     ctx.beginPath();
@@ -2200,6 +2219,13 @@
     }
     // ── crypt seal ──
     const lift = ln.open ? ln.lift : 0;
+    const rw = !ln.open && ln.drop < 0.05 && ln.vaults[ln.vi] && ln.vaults[ln.vi].reward;
+    if (rw && rw.kind === 'weapon') { // the weapon held in the seal floats above it
+      const def = WEAPONS[rw.w], by = BARRIER_Y - 34 + Math.sin(S.t * 3) * 4, sx = px(cx, by);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.gold, sx, by, 80, 0.5 + 0.2 * Math.sin(S.t * 5)); ctx.restore();
+      text(def.glyph, sx, by - 4, 30, def.color, '#000', 'serif', 4);
+      text(def.name.toUpperCase() + ' · 30s', sx, by + 18, 10, '#ffffff', 'rgba(0,0,0,0.85)', '"Barlow Condensed", sans-serif', 3);
+    }
     if (lift >= 1) return;
     const y0 = BARRIER_Y + lift * 14 - ln.drop * 120, y1 = y0 + 34;
     ctx.globalAlpha = 1 - lift;
@@ -2245,6 +2271,13 @@
     quad(ln.x0 + 6, y1 - 5, ln.x0 + 6 + (ln.x1 - ln.x0 - 12) * frac, y1 - 2.5, gold ? '#ff9a3d' : '#3ee0a0');
     ctx.globalAlpha = 1;
     if (ln.vaults.length > 1) text(`SEAL ${ln.vi + 1}/${ln.vaults.length}`, px(cx, y1 + 8), y1 + 8, 10, 'rgba(230,220,255,0.75)', 'rgba(0,0,0,0.7)', '"Barlow Condensed", sans-serif', 3);
+    if (rw && rw.kind === 'champion') { // a sleeping stone champion stands on the seal, waiting to be freed
+      const sy = y0 - 2, sx = px(cx, sy), d = depth(sy);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.gold, sx, sy - 70 * d, 220 * d, 0.35 + 0.15 * Math.sin(S.t * 3)); ctx.restore();
+      drawSpr(SPRITES.champion[0], cx, sy, 1.05);
+      ctx.globalAlpha = 0.3; drawSpr(SPRITES.champion.white, cx, sy, 1.05); ctx.globalAlpha = 1;
+      text('FREE THE CHAMPION', sx, y1 + 22, 11, '#ffd77a', 'rgba(0,0,0,0.9)', 'Bungee, Impact, sans-serif', 3);
+    }
   }
 
   function drawEnemies() {
@@ -2646,7 +2679,7 @@
   // While a stashed weapon is active, a ring in its colour circles the squad and runs down with its timer.
   function drawWeaponAura() {
     if (!isPickup(S.weapon) || S.over) return;
-    const def = WEAPONS[S.weapon], frac = clamp(S.weaponT / WEAPON_TIME, 0, 1), x = px(S.hx, PLAYER_Y + 24), y = PLAYER_Y + 24;
+    const def = WEAPONS[S.weapon], frac = clamp(S.weaponT / (S.weaponMax || WEAPON_TIME), 0, 1), x = px(S.hx, PLAYER_Y + 24), y = PLAYER_Y + 24;
     const rx = formationHalf() + 22, ry = rx * 0.34, warn = frac < 0.25 && Math.sin(S.t * 18) > 0;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -2657,9 +2690,35 @@
     ctx.restore();
   }
 
+  // The freed champion fights beside the squad, loosing heavy piercing bolts straight up the track.
+  function updateChampion(dt) {
+    const c = S.champion; if (!c) return;
+    const tx = clamp(S.hx + (S.hx < W / 2 ? 92 : -92), 40, W - 40);
+    c.appear = Math.max(0, c.appear - dt * 1.5);
+    c.x += (tx - c.x) * Math.min(1, dt * 6); c.y += (PLAYER_Y + 6 - c.y) * Math.min(1, dt * 4); c.f += dt * 6;
+    c.fireT -= dt;
+    if (c.fireT <= 0 && !S.over) {
+      c.fireT = 0.55; c.flash = 0.08;
+      const dmg = S.u * 7 * (1 + 0.12 * save.up.dmg);
+      S.shots.push({ k: 'bolt', x: c.x + 14, y: c.y - 120, vx: 0, vy: -1000, dmg, pierce: 8, hit: new Set() });
+      if (canPlay('champ', 200)) tone(200, 0.1, 'square', 0.04, -80);
+    }
+    c.flash = Math.max(0, (c.flash || 0) - dt);
+  }
+  function drawChampion() {
+    const c = S.champion; if (!c) return;
+    const d = depth(c.y), sx = px(c.x, c.y);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.gold, sx, c.y - 60 * d, 190, 0.4 + 0.5 * c.appear); ctx.restore();
+    drawSpr(SPRITES.champion[(c.f | 0) % 2], c.x, c.y, 1.6);
+    if (c.appear > 0) { ctx.globalAlpha = c.appear; drawSpr(SPRITES.champion.white, c.x, c.y, 1.6); ctx.globalAlpha = 1; }
+    text('CHAMPION', sx, c.y + 14, 10, '#ffd77a', 'rgba(0,0,0,0.85)', '"Barlow Condensed", sans-serif', 3);
+    if (c.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.white, px(c.x + 14, c.y - 120), c.y - 120, 50, 1); ctx.restore(); }
+  }
+
   function drawSquad() {
     drawWeaponAura();
     drawFallen();
+    drawChampion();
     const n = shooterCount();
     for (let k = n - 1; k >= 1; k--) {
       const [dx, dy] = slot(k);
@@ -2845,7 +2904,7 @@
       ctx.font = '16px serif'; ctx.textAlign = 'left'; ctx.fillStyle = wpn.color; ctx.fillText(wpn.glyph, 17, y);
       ctx.font = '700 13px "Barlow Condensed", sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(wpn.name.toUpperCase(), 36, y - 3);
       ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(36, y + 5, 98, 3);
-      ctx.fillStyle = wpn.color; ctx.fillRect(36, y + 5, 98 * clamp(S.weaponT / WEAPON_TIME, 0, 1), 3);
+      ctx.fillStyle = wpn.color; ctx.fillRect(36, y + 5, 98 * clamp(S.weaponT / (S.weaponMax || WEAPON_TIME), 0, 1), 3);
     }
     if (S.banner && running) {
       const bn = S.banner, a = clamp(Math.min(bn.life, 2.4 - bn.life) * 3, 0, 1);
@@ -2887,6 +2946,7 @@
     if (slowT > 2.5 && quality > 0) { quality--; slowT = 0; frameAvg = 1 / 60; }
   }
   function draw() {
+    ctx = worldCtx; ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); ctx.clearRect(0, 0, W, H);
     ctx.save();
     if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake, rnd(-1, 1) * S.shake);
     drawSky();
@@ -2906,10 +2966,16 @@
     drawSquad();
     drawArrowWarnings();
     drawFx();
-    drawBanter();
     drawMeteor();
     if (quality >= 1) drawFog();
     ctx.restore();
+    // squeeze the flat battlefield onto the screen, band by band, so the track recedes into the distance
+    ctx = mainCtx;
+    for (let ys = 0; ys < H; ys += 2) {
+      const y0 = WARP_INV[ys], y1 = WARP_INV[Math.min(H, ys + 2)];
+      ctx.drawImage(world, 0, y0 * SCALE, world.width, Math.max(0.5, (y1 - y0) * SCALE), 0, ys, W, 2.05);
+    }
+    drawBanter();
     if (quality >= 2) {
       bg.clearRect(0, 0, bloom.width, bloom.height);
       bg.drawImage(cv, 0, 0, bloom.width, bloom.height);
