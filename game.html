@@ -253,8 +253,8 @@
   const SCALE = Math.max(2, Math.min(2.5, window.devicePixelRatio || 2)); // sharper on phones without overloading them
   const PLAYER_Y = 630, BARRIER_Y = 452, LINE_Y = PLAYER_Y - 18;
   const LANE_L = [6, 98], LANE_R = [302, 394], MID = [110, 290];
-  const COLS = 3, COL_W = (MID[1] - MID[0]) / 3, ROW_GAP = 52, FRONT_Y = 120, FOE_K = 4, BOSS_K = 2.1;
-  const TARGET_Y = 105; // enemies can only be hit once they are properly on screen, below the HUD
+  const COLS = 3, COL_W = (MID[1] - MID[0]) / 3, ROW_GAP = 52, FRONT_Y = 120, FOE_K = 4, BOSS_K = 1.6;
+  let TARGET_Y = 105; // world y below which enemies can be hit; set from the perspective below
   const SIZE_K = { brute: 2.1, giant: 2.3, bomber: 3.8 };
   const kindK = kind => SIZE_K[kind] || FOE_K;
   const GUARD_K = 1.75, GUARD_MIN = 12;
@@ -276,14 +276,15 @@
   const $ = id => document.getElementById(id);
 
   // Perspective: the road narrows toward the top of the screen, as if looking down the track.
-  const depth = y => { const t = clamp(y / H, 0, 1); return 0.45 + 0.55 * Math.pow(t, 0.75); };
+  const depth = y => { const t = clamp(y / H, 0, 1); return 0.36 + 0.64 * Math.pow(t, 0.7); };
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
   // Vertical perspective: the far end of the track is squeezed toward the horizon (screen = warp(world)).
-  const warpF = t => 0.45 * t + 0.85 * t * t - 0.3 * t * t * t;
-  const warpSlope = y => { const t = clamp(y / H, 0, 1); return 0.45 + 1.7 * t - 0.9 * t * t; };
-  const warpY = y => y < 0 ? y * 0.45 : H * warpF(Math.min(1, y / H));
+  const warpF = t => 0.3 * t + 1.05 * t * t - 0.35 * t * t * t;
+  const warpSlope = y => { const t = clamp(y / H, 0, 1); return 0.3 + 2.1 * t - 1.05 * t * t; };
+  const warpY = y => y < 0 ? y * 0.3 : H * warpF(Math.min(1, y / H));
   const WARP_INV = new Float32Array(H + 1);
   for (let ys = 0; ys <= H; ys++) { let lo = 0, hi = H; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (warpY(m) < ys) lo = m; else hi = m; } WARP_INV[ys] = (lo + hi) / 2; }
+  TARGET_Y = WARP_INV[240]; // enemies become targets once they are about a third of the way down the screen
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
   const farBoost = y => 1 + 0.3 * (1 - clamp(y / H, 0, 1));
 
@@ -1013,7 +1014,7 @@
 
   function newLevel(L) {
     // A continuous mass of skeletons fills the road from the front line back to the Bone King.
-    const u = 8 + 5 * L; // gentle climb: tougher each level without becoming a slog
+    const u = 7 + 4.2 * L; // gentle climb: tougher each level without becoming a slog
     const enemies = [];
     const fac = FACTION_ORDER[(L - 1) % 4], fac2 = FACTION_ORDER[L % 4], mix = L >= 3 ? 0.3 : 0;
     const pick = () => Math.random() < mix ? fac2 : fac;
@@ -1635,7 +1636,7 @@
       if (e.frozen > 0) { e.frozen -= dt; continue; }
       e.y += (e.kind === 'bomber' && e.y > -10 ? sp * 1.8 : sp) * e.spd;
       if (!live) continue;
-      if (e.kind === 'archer' && e.y > 30 && e.y < PLAYER_Y - 140) {
+      if (e.kind === 'archer' && e.y > TARGET_Y - 20 && e.y < PLAYER_Y - 140) {
         e.shootT -= dt;
         if (e.shootT <= 0 && S.foeArrows.length < 4 + S.L) {
           e.shootT = rnd(3.2, 5.5);
@@ -2330,24 +2331,51 @@
   }
   function drawSprRaw(spr, s) { const w = spr.lw * s, h = spr.lh * s; ctx.drawImage(spr, -w / 2, -(spr.lh - spr.oy) * s, w, h); }
 
+  // Screen position of a point on the Bone King's figure (figure units, feet at 0,0).
+  function bossPt(x, y, lx, ly) {
+    const K = depth(y) * BOSS_K * farBoost(y) * 3.4;
+    return [px(x, y) + lx * K, y + ly * K / warpSlope(y), K];
+  }
   function drawBoss() {
     const b = S.boss; if (!b.alive) return;
     const y = b.y, x = b.x + (b.mode === 'march' ? Math.sin(b.sway * 1.3) * 6 : 0);
+    { // a tattered royal cloak billowing behind him
+      const [lx, ly, K] = bossPt(x, y, -6.5, -16.5), [rx] = bossPt(x, y, 6.5, -16.5), ws = warpSlope(y);
+      const cg = ctx.createLinearGradient(0, ly, 0, y); cg.addColorStop(0, '#4a1a6e'); cg.addColorStop(1, '#14061e');
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(rx, ly);
+      const n = 9;
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, hx = rx + 3 * K - u * ((rx - lx) + 6 * K), wave = Math.sin(S.t * 3 + u * 6) * 1.6 * K / ws;
+        ctx.lineTo(hx + Math.sin(S.t * 2 + u * 4) * 0.8 * K, y - (i % 2 ? 2.5 : 0.2) * K / ws + wave);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(224,184,74,0.7)'; ctx.lineWidth = Math.max(1, K * 0.18); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(rx, ly); ctx.stroke();
+    }
     // aura
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.soul, px(x, y), y - 48 * depth(y), 190 * depth(y), 0.3 + 0.1 * Math.sin(S.t * 3)); ctx.restore();
     const spr = SPRITES.boss;
     const behind = b.axeA < -Math.PI / 2 - 0.3; // wound back: axe passes behind the shoulder
     if (behind) drawAxe(b, x, y);
     drawSpr(spr[b.mode === 'attack' ? 0 : ((S.t * 3) | 0) % 2], x, y, BOSS_K * farBoost(y));
-    if (b.flash > 0) { ctx.globalAlpha = 0.4; drawSpr(spr.white, x, y, BOSS_K * farBoost(y)); ctx.globalAlpha = 1; }
+    if (b.flash > 0) { ctx.globalAlpha = 0.18; drawSpr(spr.white, x, y, BOSS_K * farBoost(y)); ctx.globalAlpha = 1; }
+    { // burning eyes, a pulsing soul in his ribcage, and a glint running across the crown
+      const pulse = 0.6 + 0.4 * Math.sin(S.t * 4);
+      const [ex1, ey1, K] = bossPt(x, y, -1.45, -19.9), [ex2, ey2] = bossPt(x, y, 1.45, -19.9), [cx2, cy2] = bossPt(x, y, 0, -12.6);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      drawGlow(GLOW.soul, cx2, cy2, 9 * K * pulse, 0.9);
+      drawGlow(GLOW.soul, ex1, ey1, 4.5 * K, 0.95); drawGlow(GLOW.soul, ex2, ey2, 4.5 * K, 0.95);
+      drawGlow(GLOW.white, ex1, ey1, 1.4 * K, 1); drawGlow(GLOW.white, ex2, ey2, 1.4 * K, 1);
+      const g = (S.t * 0.7) % 1; if (g < 0.4) { const [gx, gy] = bossPt(x, y, -4 + g / 0.4 * 8, -24.4); drawGlow(GLOW.white, gx, gy, 2.6 * K, Math.sin(g / 0.4 * Math.PI)); }
+      ctx.restore();
+    }
     if (!behind) drawAxe(b, x, y);
     const cl = crackLevel(b);
     if (cl > 0) { // glowing cracks spreading across his armour
-      const s = depth(y) * BOSS_K * 3.4, cx = px(x, y), n = 3 + Math.floor(cl * 9);
+      const [, , s] = bossPt(x, y, 0, 0), cx = px(x, y), n = 3 + Math.floor(cl * 9), vs = 1 / warpSlope(y);
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const glow = 0.6 + 0.4 * Math.sin(S.t * 10);
       for (let i = 0; i < n; i++) {
-        const ox = ((i * 37) % 13 - 6.5) * s * 0.7, oy = -(6 + (i * 23) % 14) * s;
+        const ox = ((i * 37) % 13 - 6.5) * s * 0.7, oy = -(6 + (i * 23) % 14) * s * vs;
         const path = () => { ctx.beginPath(); ctx.moveTo(cx + ox, y + oy); ctx.lineTo(cx + ox + 2 * s, y + oy + 1.6 * s); ctx.lineTo(cx + ox + 1 * s, y + oy + 3.2 * s); ctx.lineTo(cx + ox + 2.6 * s, y + oy + 4.6 * s); };
         path(); ctx.strokeStyle = `rgba(125,255,168,${0.55 * glow})`; ctx.lineWidth = 6; ctx.stroke();
         path(); ctx.strokeStyle = '#120a10'; ctx.lineWidth = 2.6; ctx.stroke();
@@ -2355,19 +2383,18 @@
       }
       ctx.restore();
     }
-    const s = depth(Math.max(0, y)) * BOSS_K, sx = px(x, y), by = y - 112 * s;
+    const s = depth(Math.max(0, y)) * BOSS_K * farBoost(y), sx = px(x, y), by = y - 112 * s / warpSlope(y);
     if (S.guardCount >= GUARD_MIN && b.mode === 'march' && y > 0) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = `rgba(255,190,90,${0.35 + 0.2 * Math.sin(S.t * 6)})`; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.ellipse(sx, y - 45 * s, 34 * s, 50 * s, 0, 0, TAU); ctx.stroke(); ctx.restore();
+      ctx.beginPath(); ctx.ellipse(sx, y - 45 * s / warpSlope(y), 34 * s, 50 * s / warpSlope(y), 0, 0, TAU); ctx.stroke(); ctx.restore();
       text('GUARDED', sx, by - 22, 10, '#ffd28a', 'rgba(0,0,0,0.8)', '"Barlow Condensed", sans-serif', 3);
     }
     if (y > -100) text('BONE KING', sx, by - 8, 11, '#ffcfb0', 'rgba(0,0,0,0.8)', '"Barlow Condensed", sans-serif', 3);
   }
 
   function drawAxe(b, x, y) {
-    const s = depth(Math.max(0, y)) * BOSS_K * 3.4;
-    const hx = px(x, y) + 7.5 * s, hy = y - 13 * s, len = 28 * s;
+    const [hx, hy, s] = bossPt(x, y, 7.5, -13), len = 28 * s;
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(b.axeA + Math.PI / 2);
     // motion trail on the strike
     if (b.swing && b.swing.ph === 'strike') {
