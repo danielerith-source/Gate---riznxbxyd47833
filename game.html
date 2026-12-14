@@ -276,15 +276,15 @@
   const $ = id => document.getElementById(id);
 
   // Perspective: the road narrows toward the top of the screen, as if looking down the track.
-  const depth = y => { const t = clamp(y / H, 0, 1); return 0.36 + 0.64 * Math.pow(t, 0.7); };
+  const depth = y => { const t = clamp(y / H, 0, 1); return 0.28 + 0.72 * Math.pow(t, 0.65); };
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
   // Vertical perspective: the far end of the track is squeezed toward the horizon (screen = warp(world)).
-  const warpF = t => 0.3 * t + 1.05 * t * t - 0.35 * t * t * t;
-  const warpSlope = y => { const t = clamp(y / H, 0, 1); return 0.3 + 2.1 * t - 1.05 * t * t; };
-  const warpY = y => y < 0 ? y * 0.3 : H * warpF(Math.min(1, y / H));
+  const warpF = t => 0.18 * t + 1.19 * t * t - 0.37 * t * t * t;
+  const warpSlope = y => { const t = clamp(y / H, 0, 1); return 0.18 + 2.38 * t - 1.11 * t * t; };
+  const warpY = y => y < 0 ? y * 0.18 : H * warpF(Math.min(1, y / H));
   const WARP_INV = new Float32Array(H + 1);
   for (let ys = 0; ys <= H; ys++) { let lo = 0, hi = H; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (warpY(m) < ys) lo = m; else hi = m; } WARP_INV[ys] = (lo + hi) / 2; }
-  TARGET_Y = WARP_INV[240]; // enemies become targets once they are about a third of the way down the screen
+  TARGET_Y = WARP_INV[95]; // enemies become targets as soon as they are in view below the score bar
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
   const farBoost = y => 1 + 0.3 * (1 - clamp(y / H, 0, 1));
 
@@ -946,8 +946,12 @@
       desc: 'A magazine-fed crossbow. Far more bolts, each a little lighter.' },
     garlic: { name: 'Garlic Cannon', price: 600, color: '#c8f08a', glyph: '☁', stats: 'Bursts into lingering clouds that keep hurting',
       desc: 'The undead hate it. So does anyone standing downwind.' },
+    foot: { name: 'Foot Launcher', price: 800, color: '#f1c8a8', glyph: '🦶', stats: 'Giant feet stomp an area and knock skeletons back',
+      desc: 'Fires enormous bare feet. Nobody asks where they come from.' },
     hose: { name: 'Holy Water Hose', price: 1100, color: '#9fe6ff', glyph: '≋', stats: 'Constant stream, double damage to wraiths',
       desc: 'Blessed by a very tired vicar.' },
+    gatling: { name: 'Gatling Cannon', price: 1500, color: '#ffb347', glyph: '⁂', stats: 'Spins up to a hail of rounds from beside the hero',
+      desc: 'A hand-cranked multi-barrel cannon. Slow to start, then it never stops.' },
   };
   const PICKUPS = ['triple', 'fire', 'ballista', 'storm'];
   const isPickup = w => PICKUPS.includes(w);
@@ -982,14 +986,14 @@
   function vaultPlan(L) {
     const p = Math.pow(L, 1.3);
     const big = [
-      { hp: Math.round(300 * p / 10) * 10 - 1, tiles: Array.from({ length: 5 }, () => tAdd(Math.round(55 * Math.pow(L, 1.15)))) },
-      { hp: Math.round(1000 * p / 10) * 10 - 1, reward: { kind: 'champion' }, tiles: [tAdd(Math.round(140 * Math.pow(L, 1.15))), tAdd(Math.round(140 * Math.pow(L, 1.15))), tWep(L >= 3 ? 'storm' : 'ballista'), tAdd(Math.round(140 * Math.pow(L, 1.15))), tMul(2)] },
+      { hp: Math.round(300 * p / 10) * 10 - 1, tiles: Array.from({ length: 5 }, () => tAdd(8 + 6 * L)) },
+      { hp: Math.round(1000 * p / 10) * 10 - 1, reward: { kind: 'champion' }, tiles: [tAdd(15 + 10 * L), tAdd(15 + 10 * L), tWep(L >= 3 ? 'storm' : 'ballista'), tAdd(15 + 10 * L), tAdd(15 + 10 * L)] },
     ];
     const smallAdd = 1 + L;
     const small = [
       { hp: 2 + (L - 1) * 3, tiles: Array.from({ length: 10 }, () => tAdd(smallAdd)) },
-      { hp: Math.round(30 * p), reward: { kind: 'weapon', w: ['triple', 'ballista', 'fire', 'storm'][(L - 1) % 4] }, tiles: [tAdd(3 + 2 * L), tAdd(3 + 2 * L), tAdd(3 + 2 * L), ...(L >= 2 ? [tSkull(5 * L, 12 * L)] : []), tAdd(3 + 2 * L), tMul(2)] },
-      { hp: Math.round(140 * p), tiles: [tAdd(8 + 4 * L), ...(L >= 2 ? [tSkull(8 * L, 30 * L)] : []), tWep('fire'), tAdd(8 + 4 * L), ...(L >= 3 ? [tSkull(10 * L, 45 * L)] : []), tAdd(8 + 4 * L), tMul(2)] },
+      { hp: Math.round(30 * p), reward: { kind: 'weapon', w: ['triple', 'ballista', 'fire', 'storm'][(L - 1) % 4] }, tiles: [tAdd(3 + 2 * L), tAdd(3 + 2 * L), tAdd(3 + 2 * L), ...(L >= 2 ? [tSkull(3 * L, 12 * L)] : []), tAdd(3 + 2 * L), tAdd(3 + 2 * L)] },
+      { hp: Math.round(140 * p), tiles: [tAdd(5 + 3 * L), ...(L >= 2 ? [tSkull(5 * L, 30 * L)] : []), tWep('fire'), tAdd(5 + 3 * L), ...(L >= 3 ? [tSkull(6 * L, 45 * L)] : []), tAdd(5 + 3 * L), tAdd(5 + 3 * L)] },
     ];
     return L % 2 === 1 ? [big, small] : [small, big];
   }
@@ -1014,7 +1018,7 @@
 
   function newLevel(L) {
     // A continuous mass of skeletons fills the road from the front line back to the Bone King.
-    const u = 7 + 4.2 * L; // gentle climb: tougher each level without becoming a slog
+    const u = 20 + 7 * L; // gentle climb: tougher each level without becoming a slog
     const enemies = [];
     const fac = FACTION_ORDER[(L - 1) % 4], fac2 = FACTION_ORDER[L % 4], mix = L >= 3 ? 0.3 : 0;
     const pick = () => Math.random() < mix ? fac2 : fac;
@@ -1072,7 +1076,7 @@
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
       bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, combo: 0, comboT: 0, comboPop: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
-      speed: 12 + 0.6 * L,
+      speed: 16 + 0.3 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
       shake: 0, flashSky: 0, lightning: null, nextThunder: rnd(5, 10),
       embers: Array.from({ length: fac === 'ghoul' ? 110 : fac === 'knight' ? 60 : 40 }, () => ({ x: rnd(0, W), y: rnd(0, H), v: rnd(10, 30), ph: rnd(0, 10) })),
@@ -1855,7 +1859,7 @@
   }
 
   // Firepower grows more slowly than head count, so huge squads still have real fights.
-  const firepower = army => Math.pow(Math.max(1, army), 0.7);
+  const firepower = army => 3 * Math.pow(Math.max(1, army), 0.7); // smaller squads, but every soldier counts for more
 
   function fireWeapons(dt) {
     const n = shooterCount();
@@ -1872,7 +1876,20 @@
       sprayHose(full * 1.9 * dt);
       S.fireAcc += dt * 2 * Math.min(n, 6);
     } else {
-      const RATE = { fire: 0.2, ballista: 0.33, triple: 0.6, crossbow: 1.9, garlic: 0.22 };
+      if (w === 'gatling') { // the cannon spins up, then pours rounds out of the muzzle beside the hero
+        S.spin = Math.min(1, (S.spin || 0) + dt / 1.2);
+        const rps = 6 + 22 * S.spin;
+        S.gunAcc = (S.gunAcc || 0) + dt * rps;
+        while (S.gunAcc >= 1) {
+          S.gunAcc -= 1;
+          const mx = S.hx + 34, my = PLAYER_Y - 62;
+          S.shots.push({ k: 'round', x: mx + rnd(-3, 3), y: my, vx: rnd(-70, 70), vy: -1150, dmg: full * 2.8 / 28 });
+          if (Math.random() < 0.5) S.parts.push({ x: mx - 4, y: my + 6, vx: rnd(30, 90), vy: rnd(-90, -40), life: 0.45, max: 0.45, color: '#d9a441', size: 2 });
+        }
+        S.gunFlash = 0.05;
+        if (canPlay('gat', 55)) tone(140 + Math.random() * 40, 0.04, 'square', 0.02, -60);
+      } else S.spin = Math.max(0, (S.spin || 0) - dt);
+      const RATE = { fire: 0.2, ballista: 0.33, triple: 0.6, crossbow: 1.9, garlic: 0.22, gatling: 0.5, foot: 0.28 };
       S.fireAcc += dt * BASE_RATE * rateMult * (RATE[w] || 1) * n;
     }
     let guard = 0;
@@ -1886,12 +1903,29 @@
       else if (w === 'ballista') S.shots.push({ k: 'bolt', x, y, vx: 0, vy: -980, dmg: per * 3, pierce: 6, hit: new Set() });
       else if (w === 'storm' || w === 'hose') S.shots.push({ k: 'arrow', x, y, vx: 0, vy: -ARROW_SPEED, dmg: per * 0.2 });
       else if (w === 'crossbow') S.shots.push({ k: 'quarrel', x: x + rnd(-2, 2), y, vx: rnd(-8, 8), vy: -950, dmg: per * 0.78 });
+      else if (w === 'foot') S.shots.push({ k: 'foot', x, y, vx: rnd(-10, 10), vy: -560, dmg: per * 2.7, spin: rnd(0, 6) });
       else if (w === 'garlic') S.shots.push({ k: 'garlic', x, y, vx: 0, vy: -540, dmg: per * 2.6, zdps: per * 1.7, spin: 0 });
       else S.shots.push({ k: 'arrow', x, y, vx: 0, vy: -ARROW_SPEED, dmg: per });
       sfx.shot();
     }
   }
 
+
+  // A giant foot lands: everything underneath is flattened and pushed back.
+  function stomp(x, y, dmg) {
+    for (let c = colOf(x - 40); c <= colOf(x + 40); c++) {
+      for (const e of buckets[c]) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - x, (e.y - y) * 1.3);
+        if (d < 38 + e.r) { damageEnemy(e, dmg * (d < 18 ? 1 : 0.6)); if (!e.dead && e.kind !== 'giant') e.y -= 9; }
+      }
+    }
+    S.booms.push({ x, y: y + 4, r: 55, life: 0.45, max: 0.45, color: 'dust' });
+    burst(x, y, 'rgba(150,136,120,0.8)', 10, 140, 0.5, 3);
+    S.shake = Math.max(S.shake, 3);
+    if (canPlay('stomp2', 120)) tone(75, 0.14, 'sine', 0.12, -25);
+    if (Math.random() < 0.25) floatText(x, y - 30, 'STOMP!', '#f1c8a8', 14);
+  }
 
   function laneUnderHero() { return S.lanes.find(l => S.hx >= l.x0 - 4 && S.hx <= l.x1 + 4 && !l.open && !l.done); }
   function sprayHose(dmg) {
@@ -1982,7 +2016,7 @@
       const oy = s.y;
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.k === 'pot') { s.spin += dt * 12; if (Math.random() < 0.6) S.parts.push({ x: s.x + rnd(-2, 2), y: s.y + 8, vx: rnd(-14, 14), vy: 40, life: 0.35, max: 0.35, color: Math.random() < 0.5 ? '#ff9a3d' : '#ffd27a', size: 2 }); if (Math.random() < 0.15) S.smoke.push({ x: s.x, y: s.y + 10, r: 3, vx: rnd(-6, 6), vy: 10, life: 0.6, max: 0.6 }); }
-      if (s.k === 'garlic') s.spin += dt * 14;
+      if (s.k === 'garlic' || s.k === 'foot') s.spin += dt * (s.k === 'foot' ? 9 : 14);
       if (s.k === 'garlic' && Math.random() < 0.3) S.parts.push({ x: s.x, y: s.y + 6, vx: rnd(-10, 10), vy: 20, life: 0.4, max: 0.4, color: '#c8f08a', size: 2.5 });
       let dead = s.y < -30 || s.x < -10 || s.x > W + 10;
       // vault gates & skull tiles
@@ -1990,7 +2024,7 @@
         if (s.x < ln.x0 || s.x > ln.x1 || ln.done) continue;
         if (!ln.open && s.y <= BARRIER_Y + 16 && ln.drop < 0.05) {
           if (s.k === 'pot') explodeAt(s.x, BARRIER_Y + 14, 26, s.dmg);
-          else hitGate(ln, s.dmg * (s.k === 'garlic' ? 2.4 : 1)); // garlic clouds can't hurt stone, so the bulb hits harder
+          else hitGate(ln, s.dmg * (s.k === 'garlic' ? 2.4 : s.k === 'foot' ? 1.6 : 1)); // garlic clouds can't hurt stone, so the bulb hits harder
           burst(s.x, BARRIER_Y + 14, '#ffd77a', 2, 80, 0.3); dead = true; break;
         }
         if (ln.open) {
@@ -2019,6 +2053,7 @@
         }
         if (hitE) {
           if (s.k === 'pot') { explodeAt(s.x, hitE.y - 6, 30, s.dmg); dead = true; }
+          else if (s.k === 'foot') { stomp(s.x, hitE.y - 4, s.dmg); dead = true; }
           else if (s.k === 'garlic') {
             damageEnemy(hitE, s.dmg); dead = true;
             S.zones.push({ type: 'garlic', x: s.x, y: hitE.y - 4, r: 36, t: 3, max: 3, dps: s.zdps });
@@ -2564,7 +2599,12 @@
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     for (const s of S.shots) {
       const x = px(s.x, s.y), d = depth(s.y);
-      if (s.k === 'arrow') {
+      if (s.k === 'round') {
+        ctx.strokeStyle = 'rgba(255,190,90,0.55)'; ctx.lineWidth = 3.2 * d;
+        ctx.beginPath(); ctx.moveTo(x, s.y); ctx.lineTo(px(s.x - s.vx * 0.02, s.y + 22), s.y + 22); ctx.stroke();
+        ctx.strokeStyle = '#fff4c8'; ctx.lineWidth = 1.3 * d;
+        ctx.beginPath(); ctx.moveTo(x, s.y); ctx.lineTo(px(s.x - s.vx * 0.01, s.y + 10), s.y + 10); ctx.stroke();
+      } else if (s.k === 'arrow') {
         const tx = px(s.x - s.vx * 0.022, s.y + 18), ty = s.y + 18;
         ctx.strokeStyle = S.weapon === 'triple' ? 'rgba(120,200,255,0.4)' : 'rgba(255,220,120,0.35)'; ctx.lineWidth = 4 * d;
         ctx.beginPath(); ctx.moveTo(x, s.y); ctx.lineTo(tx, ty); ctx.stroke();
@@ -2608,6 +2648,16 @@
         ctx.fillStyle = '#4a3420'; ctx.fillRect(-0.7, 0, 1.4, 10);
         ctx.fillStyle = '#dfe8f4'; ctx.beginPath(); ctx.moveTo(0, -3.5); ctx.lineTo(1.8, 0.8); ctx.lineTo(-1.8, 0.8); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#8fb0e0'; ctx.fillRect(-1.8, 8, 3.6, 1.6);
+        ctx.restore();
+      } else if (s.k === 'foot') {
+        ctx.save(); ctx.translate(x, s.y); ctx.rotate(s.spin); ctx.scale(d * 1.25, d * 1.25);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(1.5, 2, 6, 9, 0, 0, TAU); ctx.fill();
+        const fg = ctx.createRadialGradient(-2, -3, 1, 0, 0, 10); fg.addColorStop(0, '#ffe2cc'); fg.addColorStop(1, '#d99a78');
+        ctx.fillStyle = fg; ctx.strokeStyle = '#8a5a40'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.ellipse(0, 0, 5.5, 8.5, 0, 0, TAU); ctx.fill(); ctx.stroke(); // sole
+        [[-4, -8.5, 1.9], [-1.3, -9.8, 1.6], [1.2, -9.7, 1.45], [3.4, -8.8, 1.3], [5, -7.2, 1.1]].forEach(([tx, ty, r]) => {
+          ctx.beginPath(); ctx.arc(tx, ty, r, 0, TAU); ctx.fill(); ctx.stroke();
+        });
         ctx.restore();
       } else if (s.k === 'garlic') {
         ctx.save(); ctx.translate(x, s.y); ctx.rotate(Math.sin(s.spin) * 0.4); ctx.scale(d, d);
@@ -2742,6 +2792,29 @@
     if (c.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.white, px(c.x + 14, c.y - 120), c.y - 120, 50, 1); ctx.restore(); }
   }
 
+  function drawGatling() {
+    const gx = px(S.hx + 34, PLAYER_Y), gy = PLAYER_Y - 26, rot = S.t * (4 + 40 * (S.spin || 0));
+    ctx.save(); ctx.translate(gx, gy); ctx.scale(1.7, 1.7);
+    // carriage and housing
+    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(-9, 8, 18, 6);
+    ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.arc(-7, 16, 4, 0, TAU); ctx.arc(7, 16, 4, 0, TAU); ctx.fill();
+    const hg = ctx.createLinearGradient(-8, 0, 8, 0); hg.addColorStop(0, '#2b2f38'); hg.addColorStop(0.5, '#8a93a3'); hg.addColorStop(1, '#2b2f38');
+    ctx.fillStyle = hg; rrect(ctx, -8, -4, 16, 14, 3); ctx.fill();
+    // rotating barrel cluster pointing up the track
+    for (let i = 0; i < 6; i++) {
+      const a = rot + i * TAU / 6, bx = Math.cos(a) * 4, front = Math.sin(a) > 0;
+      ctx.fillStyle = front ? '#b9c2d0' : '#4a505c'; ctx.fillRect(bx - 1.3, -24, 2.6, 22);
+    }
+    ctx.fillStyle = '#d9a441'; ctx.fillRect(-6.5, -25, 13, 2.5); ctx.fillRect(-6.5, -12, 13, 2);
+    ctx.restore();
+    if (S.gunFlash > 0 && S.spin > 0.05) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      drawGlow(GLOW.fire, gx, gy - 46, 60 * (0.6 + 0.4 * Math.random()), 0.95); drawGlow(GLOW.white, gx, gy - 46, 18, 1);
+      ctx.restore();
+    }
+    S.gunFlash = Math.max(0, (S.gunFlash || 0) - 1 / 60);
+  }
+
   function drawSquad() {
     drawWeaponAura();
     drawFallen();
@@ -2761,6 +2834,7 @@
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(isPickup(S.weapon) ? (S.weapon === 'fire' ? GLOW.fire : S.weapon === 'ballista' ? GLOW.white : GLOW.cyan) : GLOW.blue, px(S.hx, PLAYER_Y), PLAYER_Y - 28, 120, isPickup(S.weapon) ? 0.6 : 0.4); ctx.restore();
     const hs = S.t - (S.slotFire[0] || -9);
     drawSpr(SPRITES.hero[((S.t * 5) | 0) % 2], S.hx, PLAYER_Y + 2 + (hs < 0.1 ? 2 * (1 - hs / 0.1) : 0));
+    if (S.weapon === 'gatling') drawGatling();
     { // a gleam travelling up the hero's sword every couple of seconds
       const g = (S.t * 0.55) % 1, sx = px(S.hx + 7 * 2.8 * 0.98, PLAYER_Y), sy = PLAYER_Y + 2 - (9 + g * 18) * 2.8 * depth(PLAYER_Y);
       if (g < 0.6) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(GLOW.white, sx, sy, 16, 0.9 * Math.sin(g / 0.6 * Math.PI)); ctx.restore(); }
