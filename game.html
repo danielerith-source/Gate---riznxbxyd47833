@@ -276,17 +276,21 @@
   const $ = id => document.getElementById(id);
 
   // Perspective: the road narrows toward the top of the screen, as if looking down the track.
-  const depth = y => { const t = clamp(y / H, 0, 1); return 0.28 + 0.72 * Math.pow(t, 0.65); };
+  // Camera just behind and above the squad: the world is projected below a horizon line, and the road's
+  // edges run straight to a vanishing point, so near things are large and the far road shrinks away.
+  const HZ = 150; // screen y of the horizon
+  const G = t => 0.15 * t + 1.456 * t * t - 0.606 * t * t * t; // 0 at the horizon, 1 at the bottom of the screen
+  const G_PLAYER = G(PLAYER_Y / H), ROAD_E = 0.1;
+  const depth = y => { const t = clamp(y / H, 0, 1); return 0.95 * (G(t) + ROAD_E) / (G_PLAYER + ROAD_E); };
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
   // Vertical perspective: the far end of the track is squeezed toward the horizon (screen = warp(world)).
-  const warpF = t => 0.18 * t + 1.19 * t * t - 0.37 * t * t * t;
-  const warpSlope = y => { const t = clamp(y / H, 0, 1); return 0.18 + 2.38 * t - 1.11 * t * t; };
-  const warpY = y => y < 0 ? y * 0.18 : H * warpF(Math.min(1, y / H));
+  const warpSlope = y => { const t = clamp(y / H, 0, 1); return (H - HZ) / H * (0.15 + 2.912 * t - 1.818 * t * t); };
+  const warpY = y => y < 0 ? HZ + y * 0.02 : HZ + (H - HZ) * G(Math.min(1, y / H));
   const WARP_INV = new Float32Array(H + 1);
   for (let ys = 0; ys <= H; ys++) { let lo = 0, hi = H; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (warpY(m) < ys) lo = m; else hi = m; } WARP_INV[ys] = (lo + hi) / 2; }
-  TARGET_Y = WARP_INV[95]; // enemies become targets as soon as they are in view below the score bar
+  TARGET_Y = WARP_INV[HZ + 55]; // enemies become targets once they have come over the horizon into view
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
-  const farBoost = y => 1 + 0.3 * (1 - clamp(y / H, 0, 1));
+  const farBoost = y => 1 + 0.9 * Math.pow(1 - clamp(y / H, 0, 1), 1.5);
 
   // ════════════════════════════════════════════════════════════════════
   //  Save data (coins, upgrades, campaign level) — optional, per browser
@@ -821,6 +825,51 @@
     branch(-6, 610, -0.4, 60, 6); branch(W + 6, 660, Math.PI + 0.35, 66, 6);
   })();
 
+  // The sky and graveyard ridge seen above the horizon (drawn on the screen, not the projected ground).
+  const [hsky, hg] = makeCanvas(W, HZ + 4);
+  (() => {
+    const gr = hg.createLinearGradient(0, 0, 0, HZ);
+    gr.addColorStop(0, '#070a18'); gr.addColorStop(0.45, '#161c3a'); gr.addColorStop(0.85, '#34305c'); gr.addColorStop(1, '#4a3f6e');
+    hg.fillStyle = gr; hg.fillRect(0, 0, W, HZ + 4);
+    const glow = hg.createRadialGradient(W / 2, HZ, 4, W / 2, HZ, 220);
+    glow.addColorStop(0, 'rgba(120,255,180,0.30)'); glow.addColorStop(1, 'rgba(120,255,180,0)');
+    hg.fillStyle = glow; hg.fillRect(0, 0, W, HZ + 4);
+    const mx = 312, my = 62, mr = 24;
+    const halo = hg.createRadialGradient(mx, my, mr, mx, my, mr * 4); halo.addColorStop(0, 'rgba(210,220,255,0.35)'); halo.addColorStop(1, 'rgba(210,220,255,0)');
+    hg.fillStyle = halo; hg.fillRect(0, 0, W, HZ);
+    const mg = hg.createRadialGradient(mx - 7, my - 7, 3, mx, my, mr); mg.addColorStop(0, '#fbfaf2'); mg.addColorStop(1, '#b9bccc');
+    hg.fillStyle = mg; hg.beginPath(); hg.arc(mx, my, mr, 0, TAU); hg.fill();
+    hg.fillStyle = 'rgba(120,125,145,0.35)';
+    [[-7, -4, 5], [6, 6, 3.5], [3, -10, 3], [-4, 9, 2.5]].forEach(([dx, dy, r]) => { hg.beginPath(); hg.arc(mx + dx, my + dy, r, 0, TAU); hg.fill(); });
+    for (let i = 0; i < 60; i++) { hg.fillStyle = `rgba(230,235,255,${rnd(0.2, 0.8)})`; hg.fillRect(rnd(0, W), rnd(0, HZ - 30), 1, 1); }
+    // distant ruined spires, then the graveyard ridge on the horizon
+    hg.fillStyle = '#141127';
+    for (let i = 0; i < 16; i++) {
+      const x = rnd(-10, W + 10), h = rnd(18, 60), w = rnd(4, 10);
+      if (Math.abs(x - W / 2) < 26) continue;
+      hg.beginPath(); hg.moveTo(x - w, HZ); hg.lineTo(x - w * 0.6, HZ - h); hg.lineTo(x, HZ - h - rnd(6, 16)); hg.lineTo(x + w * 0.6, HZ - h); hg.lineTo(x + w, HZ); hg.closePath(); hg.fill();
+    }
+    hg.fillStyle = '#0b0a15';
+    hg.beginPath(); hg.moveTo(0, HZ - 10);
+    for (let x = 0; x <= W; x += 20) hg.lineTo(x, HZ - 6 - Math.abs(Math.sin(x * 0.03)) * 8 * (Math.abs(x - W / 2) > 40 ? 1 : 0.2));
+    hg.lineTo(W, HZ + 4); hg.lineTo(0, HZ + 4); hg.closePath(); hg.fill();
+    for (let i = 0; i < 22; i++) {
+      const x = rnd(0, W), y = HZ - 6 + rnd(-3, 3), h = rnd(5, 11), w = rnd(3, 6);
+      if (Math.abs(x - W / 2) < 30) continue;
+      if (Math.random() < 0.4) { hg.fillRect(x - 1, y - h - 3, 2, h + 3); hg.fillRect(x - 3, y - h, 6, 1.6); }
+      else { hg.beginPath(); hg.moveTo(x - w / 2, y); hg.lineTo(x - w / 2, y - h + w / 2); hg.arc(x, y - h + w / 2, w / 2, Math.PI, 0); hg.lineTo(x + w / 2, y); hg.closePath(); hg.fill(); }
+    }
+    hg.strokeStyle = '#0c070a'; hg.lineCap = 'round';
+    const branch = (x, y, a, len, w) => {
+      if (len < 4) return;
+      const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+      hg.lineWidth = w; hg.beginPath(); hg.moveTo(x, y); hg.lineTo(x2, y2); hg.stroke();
+      branch(x2, y2, a - rnd(0.3, 0.7), len * 0.72, w * 0.68);
+      branch(x2, y2, a + rnd(0.2, 0.6), len * 0.62, w * 0.68);
+    };
+    branch(48, HZ - 4, -1.45, 34, 4); branch(W - 40, HZ - 4, -1.7, 30, 4);
+  })();
+
   // Flat road texture, then projected strip by strip.
   const [flat, fg] = makeCanvas(W, H);
   (() => {
@@ -975,7 +1024,7 @@
     archer: { hp: 1.2, r: 6, contact: 1, coin: 2 },
     brute: { hp: 18, r: 12, contact: 6, coin: 10 },
     bomber: { hp: 2, r: 6, contact: 3, coin: 3 },
-    giant: { hp: 45, r: 13, contact: 12, coin: 25 },
+    giant: { hp: 32, r: 13, contact: 12, coin: 25 },
   };
   const UNIT_WORTH = 3; // each on-screen raider stands for a squad of three
   const tAdd = v => ({ kind: 'add', v });
@@ -1018,7 +1067,7 @@
 
   function newLevel(L) {
     // A continuous mass of skeletons fills the road from the front line back to the Bone King.
-    const u = 20 + 7 * L; // gentle climb: tougher each level without becoming a slog
+    const u = 15 + 5 * L; // gentle climb: tougher each level without becoming a slog
     const enemies = [];
     const fac = FACTION_ORDER[(L - 1) % 4], fac2 = FACTION_ORDER[L % 4], mix = L >= 3 ? 0.3 : 0;
     const pick = () => Math.random() < mix ? fac2 : fac;
@@ -1076,7 +1125,7 @@
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
       bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, combo: 0, comboT: 0, comboPop: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
-      speed: 16 + 0.3 * L,
+      speed: 23 + 0.5 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
       shake: 0, flashSky: 0, lightning: null, nextThunder: rnd(5, 10),
       embers: Array.from({ length: fac === 'ghoul' ? 110 : fac === 'knight' ? 60 : 40 }, () => ({ x: rnd(0, W), y: rnd(0, H), v: rnd(10, 30), ph: rnd(0, 10) })),
@@ -1859,12 +1908,13 @@
   }
 
   // Firepower grows more slowly than head count, so huge squads still have real fights.
-  const firepower = army => 3 * Math.pow(Math.max(1, army), 0.7); // smaller squads, but every soldier counts for more
+  const firepower = army => 2.7 * Math.pow(Math.max(1, army), 0.7); // smaller squads, but every soldier counts for more
+  const SHOT_THIN = 0.45; // fewer shots in the air, each one hitting harder
 
   function fireWeapons(dt) {
     const n = shooterCount();
     const dmgMult = 1 + 0.12 * save.up.dmg, rateMult = 1 + 0.08 * save.up.rate;
-    const power = firepower(S.army), per = power / n * dmgMult;
+    const power = firepower(S.army), per = power / n * dmgMult / SHOT_THIN;
     const w = S.weapon;
     const full = power * BASE_RATE * rateMult * dmgMult; // total damage per second of the squad
     S.hose = null;
@@ -1873,24 +1923,24 @@
       if (S.zapT <= 0) { S.zapT = 0.28; zap(full * 0.28 * 1.5); }
       S.fireAcc += dt * 2 * Math.min(n, 6); // a few cosmetic arrows still fly
     } else if (w === 'hose') {
-      sprayHose(full * 1.9 * dt);
+      sprayHose(full * 2.6 * dt);
       S.fireAcc += dt * 2 * Math.min(n, 6);
     } else {
       if (w === 'gatling') { // the cannon spins up, then pours rounds out of the muzzle beside the hero
         S.spin = Math.min(1, (S.spin || 0) + dt / 1.2);
-        const rps = 6 + 22 * S.spin;
+        const rps = 4 + 12 * S.spin;
         S.gunAcc = (S.gunAcc || 0) + dt * rps;
         while (S.gunAcc >= 1) {
           S.gunAcc -= 1;
           const mx = S.hx + 34, my = PLAYER_Y - 62;
-          S.shots.push({ k: 'round', x: mx + rnd(-3, 3), y: my, vx: rnd(-70, 70), vy: -1150, dmg: full * 2.8 / 28 });
+          S.shots.push({ k: 'round', x: mx + rnd(-3, 3), y: my, vx: rnd(-70, 70), vy: -1150, dmg: full * 4.5 / 16 });
           if (Math.random() < 0.5) S.parts.push({ x: mx - 4, y: my + 6, vx: rnd(30, 90), vy: rnd(-90, -40), life: 0.45, max: 0.45, color: '#d9a441', size: 2 });
         }
         S.gunFlash = 0.05;
         if (canPlay('gat', 55)) tone(140 + Math.random() * 40, 0.04, 'square', 0.02, -60);
       } else S.spin = Math.max(0, (S.spin || 0) - dt);
       const RATE = { fire: 0.2, ballista: 0.33, triple: 0.6, crossbow: 1.9, garlic: 0.22, gatling: 0.5, foot: 0.28 };
-      S.fireAcc += dt * BASE_RATE * rateMult * (RATE[w] || 1) * n;
+      S.fireAcc += dt * BASE_RATE * rateMult * (RATE[w] || 1) * n * SHOT_THIN;
     }
     let guard = 0;
     while (S.fireAcc >= 1 && guard++ < 60) {
@@ -2115,7 +2165,7 @@
     if (S.nextThunder <= 0) {
       S.nextThunder = rnd(7, 14); S.flashSky = 0.35;
       const x0 = rnd(20, W - 20), pts = [[x0, 0]]; let x = x0;
-      for (let y = 20; y < 260; y += rnd(14, 26)) { x += rnd(-18, 18); pts.push([x, y]); }
+      for (let y = 14; y < HZ - 8; y += rnd(10, 18)) { x += rnd(-14, 14); pts.push([x, y]); }
       S.lightning = { pts, life: 0.2 };
       setTimeout(() => sfx.thunder(), 250);
     }
@@ -2141,12 +2191,12 @@
   }
 
   function drawSky() {
-    ctx.drawImage(sky, 0, 0, W, H);
+    ctx.drawImage(hsky, 0, 0, W, HZ + 4);
     const off = (S.t * 6) % W;
-    ctx.globalAlpha = 0.9;
-    ctx.drawImage(CLOUDS[0], -off, 40, W, 160); ctx.drawImage(CLOUDS[0], W - off, 40, W, 160);
+    ctx.globalAlpha = 0.8;
+    ctx.drawImage(CLOUDS[0], -off, 0, W, 90); ctx.drawImage(CLOUDS[0], W - off, 0, W, 90);
     const off2 = (S.t * 11) % W;
-    ctx.drawImage(CLOUDS[1], off2 - W, 150, W, 160); ctx.drawImage(CLOUDS[1], off2, 150, W, 160);
+    ctx.drawImage(CLOUDS[1], off2 - W, 50, W, 80); ctx.drawImage(CLOUDS[1], off2, 50, W, 80);
     ctx.globalAlpha = 1;
     if (S.lightning) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -3050,7 +3100,8 @@
     ctx = worldCtx; ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); ctx.clearRect(0, 0, W, H);
     ctx.save();
     if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake, rnd(-1, 1) * S.shake);
-    drawSky();
+    { const gg = ctx.createLinearGradient(0, 0, 0, H); gg.addColorStop(0, '#1c1a2c'); gg.addColorStop(0.4, '#100f1a'); gg.addColorStop(1, '#050508');
+      ctx.fillStyle = gg; ctx.fillRect(0, 0, W, H); }
     ctx.drawImage(road, 0, 0, W, H);
     S.lanes.forEach(drawLane);
     drawTorches();
@@ -3072,7 +3123,11 @@
     ctx.restore();
     // squeeze the flat battlefield onto the screen, band by band, so the track recedes into the distance
     ctx = mainCtx;
-    for (let ys = 0; ys < H; ys += 2) {
+    ctx.save();
+    if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake * 0.5, 0);
+    drawSky();
+    ctx.restore();
+    for (let ys = HZ; ys < H; ys += 2) {
       const y0 = WARP_INV[ys], y1 = WARP_INV[Math.min(H, ys + 2)];
       ctx.drawImage(world, 0, y0 * SCALE, world.width, Math.max(0.5, (y1 - y0) * SCALE), 0, ys, W, 2.05);
     }
@@ -3261,7 +3316,7 @@
   });
 
   // test hook for automated play-testing
-  window.__hb = { get S() { return S; }, start, save: () => save, get quality() { return quality; }, get musicStep() { return MUSIC.step; } };
+  window.__hb = { warpY, get S() { return S; }, start, save: () => save, get quality() { return quality; }, get musicStep() { return MUSIC.step; } };
 
   function boot() {
     refreshMenu();
