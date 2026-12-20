@@ -275,22 +275,22 @@
   const worldCtx = world.getContext('2d');
   const $ = id => document.getElementById(id);
 
-  // Perspective: the road narrows toward the top of the screen, as if looking down the track.
-  // Camera just behind and above the squad: the world is projected below a horizon line, and the road's
-  // edges run straight to a vanishing point, so near things are large and the far road shrinks away.
-  const HZ = 150; // screen y of the horizon
-  const G = t => 0.15 * t + 1.456 * t * t - 0.606 * t * t * t; // 0 at the horizon, 1 at the bottom of the screen
-  const G_PLAYER = G(PLAYER_Y / H), ROAD_E = 0.1;
-  const depth = y => { const t = clamp(y / H, 0, 1); return 0.95 * (G(t) + ROAD_E) / (G_PLAYER + ROAD_E); };
+  // Camera above and behind the squad, tilted down the road (about 45 degrees): the road fills the screen,
+  // its edges run straight towards a vanishing point above the top of the screen, and the far end is
+  // foreshortened the way a real ground plane is (height shrinks with the square of distance).
+  const HZ = 0; // no sky in view at this camera angle
+  const VP = 420; // the vanishing point sits this far above the top of the screen
+  const KP = 1 / VP - 1 / (H + VP);
+  const warpY = y => { if (y < 0) return y * KP * VP * VP / H; const t = Math.min(1, y / H); return 1 / (1 / VP - KP * t) - VP; };
+  const warpSlope = y => { const ys = warpY(clamp(y, 0, H)); return KP * (ys + VP) * (ys + VP) / H; };
+  const DEPTH_P = warpY(PLAYER_Y) + VP;
+  const depth = y => 0.95 * (warpY(clamp(y, 0, H)) + VP) / DEPTH_P;
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
-  // Vertical perspective: the far end of the track is squeezed toward the horizon (screen = warp(world)).
-  const warpSlope = y => { const t = clamp(y / H, 0, 1); return (H - HZ) / H * (0.15 + 2.912 * t - 1.818 * t * t); };
-  const warpY = y => y < 0 ? HZ + y * 0.02 : HZ + (H - HZ) * G(Math.min(1, y / H));
   const WARP_INV = new Float32Array(H + 1);
   for (let ys = 0; ys <= H; ys++) { let lo = 0, hi = H; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (warpY(m) < ys) lo = m; else hi = m; } WARP_INV[ys] = (lo + hi) / 2; }
-  TARGET_Y = WARP_INV[HZ + 55]; // enemies become targets once they have come over the horizon into view
+  TARGET_Y = WARP_INV[215]; // enemies become targets once they are well into view below the score bar
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
-  const farBoost = y => 1 + 0.9 * Math.pow(1 - clamp(y / H, 0, 1), 1.5);
+  const farBoost = y => 1 + 0.35 * Math.pow(1 - clamp(y / H, 0, 1), 1.5);
 
   // ════════════════════════════════════════════════════════════════════
   //  Save data (coins, upgrades, campaign level) — optional, per browser
@@ -3123,10 +3123,6 @@
     ctx.restore();
     // squeeze the flat battlefield onto the screen, band by band, so the track recedes into the distance
     ctx = mainCtx;
-    ctx.save();
-    if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake * 0.5, 0);
-    drawSky();
-    ctx.restore();
     for (let ys = HZ; ys < H; ys += 2) {
       const y0 = WARP_INV[ys], y1 = WARP_INV[Math.min(H, ys + 2)];
       ctx.drawImage(world, 0, y0 * SCALE, world.width, Math.max(0.5, (y1 - y0) * SCALE), 0, ys, W, 2.05);
