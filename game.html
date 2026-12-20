@@ -288,7 +288,7 @@
   const px = (x, y) => W / 2 + (x - W / 2) * depth(y);
   const WARP_INV = new Float32Array(H + 1);
   for (let ys = 0; ys <= H; ys++) { let lo = 0, hi = H; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (warpY(m) < ys) lo = m; else hi = m; } WARP_INV[ys] = (lo + hi) / 2; }
-  TARGET_Y = WARP_INV[215]; // enemies become targets once they are well into view below the score bar
+  TARGET_Y = WARP_INV[100]; // shots reach all the way up the road: anything in view below the score bar can be hit
   // Enemies far down the track are drawn a little larger than strict perspective so they stay readable.
   const farBoost = y => 1 + 0.35 * Math.pow(1 - clamp(y / H, 0, 1), 1.5);
 
@@ -1067,7 +1067,7 @@
 
   function newLevel(L) {
     // A continuous mass of skeletons fills the road from the front line back to the Bone King.
-    const u = 15 + 5 * L; // gentle climb: tougher each level without becoming a slog
+    const u = 26 + 8 * L; // gentle climb: tougher each level without becoming a slog
     const enemies = [];
     const fac = FACTION_ORDER[(L - 1) % 4], fac2 = FACTION_ORDER[L % 4], mix = L >= 3 ? 0.3 : 0;
     const pick = () => Math.random() < mix ? fac2 : fac;
@@ -1075,6 +1075,17 @@
     const span = MID[1] - MID[0] - 24, cw = span / (VCOLS - 1);
     const giantEvery = Math.max(6, 11 - L);
     const clear = []; // spaces kept free for the big units
+    // Mini-bosses march at the head of the horde as a shield wall: they soak up shots aimed at the
+    // skeletons behind them, so the horde gets partway down the road before it can be cut apart.
+    const wall = (y, n) => {
+      for (let i = 0; i < n; i++) {
+        const x = MID[0] + (MID[1] - MID[0]) * (i + 0.5) / n + rnd(-4, 4);
+        const e = spawnEnemy('brute', x, y, u, { fac: pick(), hpMul: 0.6 }); e.ward = (MID[1] - MID[0]) / n * 0.42; enemies.push(e);
+        clear.push([x, y - 18, 30, 34]);
+      }
+    };
+    wall(FRONT_Y + 26, L >= 2 ? 3 : 2);
+    if (L >= 3) wall(FRONT_Y - Math.floor(rows / 2) * VROW, 3);
     for (let r = 4; r < rows - 2; r++) {
       const y = FRONT_Y - r * VROW;
       if (r % giantEvery === giantEvery - 1) { enemies.push(spawnEnemy('giant', W / 2 + rnd(-8, 8), y, u, { fac: pick() })); clear.push([W / 2, y - 30, 48, 62]); r += 2; }
@@ -1125,7 +1136,7 @@
       meteorCharge: 0, meteorNeed: Math.max(22, 45 - 4 * save.up.meteor), meteor: null, craters: [],
       bomb: { charges: 2, t: 0, next: 'fire' }, thrown: [], zones: [], bubbles: [], talkT: 2.5, danger: 0, beatT: 0, combo: 0, comboT: 0, comboPop: 0, stash: [], slotFire: [], fallen: [], dustT: 0, flyers: [], bannerPulse: 0, hits: [], debris: [], bossVoice: { isBoss: true, x: 0, y: 0 },
       lanes: [makeLane(LANE_L, lp, big ? 'gold' : 'blue'), makeLane(LANE_R, rp, big ? 'blue' : 'gold')],
-      speed: 23 + 0.5 * L,
+      speed: 24 + 0.5 * L,
       boss: { x: W / 2, y: bossY, hp: bossHp, maxHp: bossHp, alive: true, flash: 0, slamT: 5, slam: null, phase: 0, sway: 0, mode: 'march', swing: null, axeA: -Math.PI / 2 },
       shake: 0, flashSky: 0, lightning: null, nextThunder: rnd(5, 10),
       embers: Array.from({ length: fac === 'ghoul' ? 110 : fac === 'knight' ? 60 : 40 }, () => ({ x: rnd(0, W), y: rnd(0, H), v: rnd(10, 30), ph: rnd(0, 10) })),
@@ -1908,8 +1919,8 @@
   }
 
   // Firepower grows more slowly than head count, so huge squads still have real fights.
-  const firepower = army => 2.7 * Math.pow(Math.max(1, army), 0.7); // smaller squads, but every soldier counts for more
-  const SHOT_THIN = 0.45; // fewer shots in the air, each one hitting harder
+  const firepower = army => 2.2 * Math.pow(Math.max(1, army), 0.7); // smaller squads, but every soldier counts for more
+  const SHOT_THIN = 0.3; // fewer shots in the air, each one hitting harder
 
   function fireWeapons(dt) {
     const n = shooterCount();
@@ -2069,15 +2080,6 @@
       if (s.k === 'garlic' || s.k === 'foot') s.spin += dt * (s.k === 'foot' ? 9 : 14);
       if (s.k === 'garlic' && Math.random() < 0.3) S.parts.push({ x: s.x, y: s.y + 6, vx: rnd(-10, 10), vy: 20, life: 0.4, max: 0.4, color: '#c8f08a', size: 2.5 });
       let dead = s.y < -30 || s.x < -10 || s.x > W + 10;
-      // out of range: shots over the road drop short at the range line instead of flying through distant skeletons
-      if (!dead && s.y < TARGET_Y - 4 && s.x > MID[0] - 4 && s.x < MID[1] + 4) {
-        const ly = TARGET_Y - 4;
-        if (s.k === 'pot') explodeAt(s.x, ly, 26, s.dmg);
-        else if (s.k === 'foot') stomp(s.x, ly, s.dmg);
-        else if (s.k === 'garlic') { S.zones.push({ type: 'garlic', x: s.x, y: ly, r: 36, t: 3, max: 3, dps: s.zdps }); if (S.zones.length > 30) S.zones.shift(); }
-        else if (Math.random() < 0.5) burst(s.x, ly, '#b9ae98', 2, 45, 0.25);
-        S.shots.splice(i, 1); continue;
-      }
       // vault gates & skull tiles
       if (!dead) for (const ln of S.lanes) {
         if (s.x < ln.x0 || s.x > ln.x1 || ln.done) continue;
@@ -2103,11 +2105,11 @@
       // horde
       if (!dead && s.x >= MID[0] - 4 && s.x <= MID[1] + 4) {
         let hitE = null, hy = -1e9;
-        for (let c = colOf(s.x - 30); c <= colOf(s.x + 30); c++) {
+        for (let c = colOf(s.x - 40); c <= colOf(s.x + 40); c++) {
           for (const e of buckets[c]) {
             if (e.dead || (s.hit && s.hit.has(e))) continue;
             const lo = Math.min(s.y, oy), hi = Math.max(s.y, oy);
-            if (Math.abs(e.x - s.x) < e.r * 1.5 + 4 && e.y + 2 >= lo && e.y - e.r * 3 <= hi && e.y > hy) { hy = e.y; hitE = e; }
+            if (Math.abs(e.x - s.x) < (e.ward || e.r * 1.5 + 4) && e.y + 2 >= lo && e.y - e.r * 3 <= hi && e.y > hy) { hy = e.y; hitE = e; }
           }
         }
         if (hitE) {
@@ -2401,6 +2403,15 @@
       }
       const ek = e.k * farBoost(e.y);
       drawSpr(spr[f], ex, ey, ek);
+      if (e.ward && !e.flee) {
+        const d = depth(e.y), wx = px(e.x, e.y), wr = e.ward * d, pulse = 0.5 + 0.5 * Math.sin(S.t * 4 + e.ph);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(170,120,255,${0.35 + 0.25 * pulse})`; ctx.lineWidth = 2.2 * d;
+        ctx.beginPath(); ctx.ellipse(wx, e.y + 4, wr, wr * 0.28 / warpSlope(e.y), 0, 0.15, Math.PI - 0.15); ctx.stroke();
+        ctx.fillStyle = `rgba(150,100,255,${0.06 + 0.05 * pulse})`;
+        ctx.beginPath(); ctx.ellipse(wx, e.y + 4, wr, wr * 0.28 / warpSlope(e.y), 0, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
       if (e.flash > 0.03) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (e.k > 2 ? 0.25 : 0.5); drawSpr(spr.white, ex, ey, ek); ctx.globalAlpha = ga; }
       if (e.frozen > 0) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, e.frozen * 2) * 0.85; drawSpr(spr.ice, ex, ey, ek); ctx.globalAlpha = ga; }
       ctx.globalAlpha = 1;
