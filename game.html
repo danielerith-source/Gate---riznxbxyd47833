@@ -2069,6 +2069,15 @@
       if (s.k === 'garlic' || s.k === 'foot') s.spin += dt * (s.k === 'foot' ? 9 : 14);
       if (s.k === 'garlic' && Math.random() < 0.3) S.parts.push({ x: s.x, y: s.y + 6, vx: rnd(-10, 10), vy: 20, life: 0.4, max: 0.4, color: '#c8f08a', size: 2.5 });
       let dead = s.y < -30 || s.x < -10 || s.x > W + 10;
+      // out of range: shots over the road drop short at the range line instead of flying through distant skeletons
+      if (!dead && s.y < TARGET_Y - 4 && s.x > MID[0] - 4 && s.x < MID[1] + 4) {
+        const ly = TARGET_Y - 4;
+        if (s.k === 'pot') explodeAt(s.x, ly, 26, s.dmg);
+        else if (s.k === 'foot') stomp(s.x, ly, s.dmg);
+        else if (s.k === 'garlic') { S.zones.push({ type: 'garlic', x: s.x, y: ly, r: 36, t: 3, max: 3, dps: s.zdps }); if (S.zones.length > 30) S.zones.shift(); }
+        else if (Math.random() < 0.5) burst(s.x, ly, '#b9ae98', 2, 45, 0.25);
+        S.shots.splice(i, 1); continue;
+      }
       // vault gates & skull tiles
       if (!dead) for (const ln of S.lanes) {
         if (s.x < ln.x0 || s.x > ln.x1 || ln.done) continue;
@@ -2098,7 +2107,7 @@
           for (const e of buckets[c]) {
             if (e.dead || (s.hit && s.hit.has(e))) continue;
             const lo = Math.min(s.y, oy), hi = Math.max(s.y, oy);
-            if (Math.abs(e.x - s.x) < e.r + 1.5 && e.y + 2 >= lo && e.y - e.r * 3 <= hi && e.y > hy) { hy = e.y; hitE = e; }
+            if (Math.abs(e.x - s.x) < e.r * 1.5 + 4 && e.y + 2 >= lo && e.y - e.r * 3 <= hi && e.y > hy) { hy = e.y; hitE = e; }
           }
         }
         if (hitE) {
