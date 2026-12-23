@@ -2499,8 +2499,21 @@
   }
 
   function drawAxe(b, x, y) {
-    const [hx, hy, s] = bossPt(x, y, 7.5, -13), len = 28 * s;
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(b.axeA + Math.PI / 2);
+    const [hx, hy, s] = bossPt(x, y, 7.5, -13);
+    let len = 28 * s, ang = b.axeA + Math.PI / 2;
+    // the blow comes over the top and down: the axe reaches out so its head buries itself in the squad
+    const sw = b.swing;
+    if (sw && (sw.ph === 'strike' || sw.ph === 'recover')) {
+      const tx = px(sw.x, PLAYER_Y + 22), ty = PLAYER_Y + 22;
+      let tAng = Math.atan2(tx - hx, -(ty - hy)); if (tAng < 0) tAng += TAU;
+      const reach = Math.hypot(tx - hx, ty - hy) + 2 * s;
+      const k = sw.ph === 'strike' ? Math.min(1, sw.t / STRIKE) : 1 - clamp((sw.t - 0.3) / 0.4, 0, 1);
+      const e = sw.ph === 'strike' ? k * k : k;
+      ang = -1.25 + (tAng + 1.25) * e;
+      if (sw.ph === 'recover' && k < 1) ang = tAng * k + (b.axeA + Math.PI / 2) * (1 - k);
+      len = 28 * s + (reach - 28 * s) * e;
+    }
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
     // motion trail on the strike
     if (b.swing && b.swing.ph === 'strike') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
